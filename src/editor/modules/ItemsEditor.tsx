@@ -1,6 +1,6 @@
 import { memo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, GripVertical, Plus } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, GripVertical, Plus } from 'lucide-react'
 import type { DatedItem, ItemSection } from '@/resume/model'
 import type { ResumeCommands } from '@/resume/commands'
 import { ItemCard } from './ItemCard'
@@ -12,6 +12,7 @@ interface Props {
   commands: ResumeCommands
   collapsedItems: ReadonlySet<string>
   onToggle: (id: string) => void
+  onToggleAll: (section: ItemSection) => void
   onExpand: (id: string) => void
   onRemove: (sectionId: string, itemId: string, projectId?: string) => void
   onFocus: (id: string) => void
@@ -82,9 +83,10 @@ const SubprojectList = memo(function SubprojectList({ sectionId, sectionType, it
   )
 })
 
-export const ItemsEditor = memo(function ItemsEditor({ section, commands, collapsedItems, onToggle, onExpand, onRemove, onFocus }: Props) {
+export const ItemsEditor = memo(function ItemsEditor({ section, commands, collapsedItems, onToggle, onToggleAll, onExpand, onRemove, onFocus }: Props) {
   const labels = ITEM_LABELS[section.type]
   const Icon = MODULE_CONFIG[section.type].icon
+  const allCollapsed = section.data.items.every((item) => collapsedItems.has(item.id))
   const addItem = useCallback((parentId?: string, position: 'start' | 'end' = 'end') => {
     const item = commands.addItem(section.id, parentId, position)
     if (item) {
@@ -117,8 +119,14 @@ export const ItemsEditor = memo(function ItemsEditor({ section, commands, collap
       )}
       {section.data.items.length > 0 && (
         <div className="module-items-top-actions">
+          {section.data.items.length > 1 && (
+            <button type="button" className="module-text-button module-toggle-all" onClick={() => onToggleAll(section)}>
+              {allCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
+              {allCollapsed ? '展开全部' : '收起全部'}
+            </button>
+          )}
           <button type="button" className="module-text-button module-add-top-entry" onClick={() => addItem(undefined, 'start')} aria-label={`在顶部添加最新${labels.noun}`}>
-            <Plus size={14} /><span>在顶部添加最新{labels.noun}</span>
+            <Plus size={14} /><span>添加最新{labels.noun}</span>
           </button>
         </div>
       )}
@@ -161,7 +169,6 @@ export const ItemsEditor = memo(function ItemsEditor({ section, commands, collap
         <button type="button" className="module-text-button module-add-entry" onClick={() => addItem()} aria-label={`添加${labels.noun}`}>
           <span className="module-add-entry-icon"><Plus size={16} /></span>
           <span>添加{section.type === 'experience' ? '一段工作经历' : section.type === 'education' ? '一段教育经历' : '一个项目'}</span>
-          <ChevronRight size={14} />
         </button>
       )}
       <div className="sr-only" role="status" aria-live="polite">{drag.announcement}</div>

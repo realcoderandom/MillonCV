@@ -1,0 +1,103 @@
+.precision-toolbar .file-trigger {
+  color: var(--fg-dim);
+  gap: 4px;
+}
+.precision-toolbar :is(.file-trigger, .document-trigger)[aria-expanded='true'] {
+  background: var(--ui-selected);
+  color: var(--fg);
+}
+.precision-toolbar .export-pdf-button {
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--ui-radius-sm);
+}
+.file-menu > button > span {
+  display: grid;
+  gap: 2px;
+}
+.file-menu > button small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.sample-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 16px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent-soft) 44%, var(--panel));
+  color: var(--fg-dim);
+  font-size: 13px;
+}
+.precision-app[data-expanded] .sample-actions { display: none; }
+.sample-actions > span { margin-right: 8px; }
+.sample-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sample-actions > button:hover { background: var(--hover); }
+.sample-actions > .ui-icon-button { margin-left: auto; color: var(--muted); }
+
+.precision-popover .resume-menu {
+  width: min(320px, calc(100vw - 52px));
+  max-height: calc(100dvh - 56px);
+  overflow-y: auto;
+}
+.resume-item-select time {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.resume-menu .resume-list-item { flex-shrink: 0; }
+.resume-menu .resume-item-action:disabled { opacity: .4; cursor: not-allowed; }
+.resume-name-suggestion {
+  padding: 4px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg-dim);
+  border-radius: var(--ui-radius-xs);
+  cursor: pointer;
+}
+.resume-name-suggestion:hover { color: var(--fg); background: var(--hover); }
+
+@media (max-width: 620px) {
+  .precision-toolbar .export-pdf-button { width: auto; padding-inline: 10px; }
+  .precision-toolbar .export-pdf-button > span { display: inline; }
+  .precision-toolbar .export-pdf-button > svg { display: none; }
+  .precision-toolbar .document-trigger { padding-inline: 3px; font-size: 13px; }
+  .precision-toolbar .file-trigger { padding-inline: 5px; gap: 2px; }
+  .sample-actions { gap: 2px; padding-inline: 10px; font-size: 12px; }
+  .sample-actions > span { margin-right: auto; }
+  .sample-actions > span > span { display: none; }
+  .sample-actions > button { padding-inline: 6px; }
+}
+@media (max-width: 510px) {
+  .precision-toolbar .precision-brand > span { display: none; }
+}
+@media (max-width: 359px) {
+  .sample-actions > button:not(.ui-icon-button) svg { display: none; }
+}
+@media (pointer: coarse) {
+  .sample-actions > button, .resume-menu .resume-new { min-height: 40px; }
+  .resume-menu .resume-rename-row > input { height: 40px; font-size: 16px; }
+  .resume-menu .resume-item-action { width: 36px; height: 36px; }
+}

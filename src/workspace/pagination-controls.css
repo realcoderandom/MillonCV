@@ -1,0 +1,45 @@
+.preview-toolbar .page-count-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+.preview-toolbar .page-count-button[aria-expanded='true'] {
+  color: var(--fg);
+  background: var(--ui-selected);
+}
+.preview-toolbar .smart-page-toggle { font-size: 12px; }
+.precision-popover .pagination-details { font-size: 12px; }
+.pagination-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.pagination-navigation strong { font-size: 13px; font-weight: 500; }
+.pagination-navigation .ui-icon-button { width: 32px; height: 32px; }
+.pagination-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.pagination-actions .ui-button { flex: 1 0 auto; }
+@container preview (max-width: 480px) {
+  .preview-toolbar .smart-page-toggle { gap: 4px; }
+  .preview-interaction-hint { display: none; }
+}
+@container preview (max-width: 359px) {
+  .smart-page-prefix { display: none; }
+}
+@media (pointer: coarse) {
+  .preview-toolbar .page-count-button,
+  .pagination-navigation .ui-icon-button { min-height: 40px; min-width: 40px; }
+}

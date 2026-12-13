@@ -30,8 +30,6 @@
     display: block !important;
     justify-content: flex-start !important;
   }
-  /* 屏幕侧 .resume-page-wrap 用 zoom 等比缩放适配预览区，打印时固定 A4 宽并重置 zoom */
-  .resume-page-wrap { width: 210mm; zoom: 1 !important; }
   .resume {
     width: 210mm;
     aspect-ratio: auto;

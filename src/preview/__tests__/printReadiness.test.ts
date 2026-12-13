@@ -84,3 +84,27 @@ describe('打印前交付检查', () => {
     expect(readiness.issues).toContain('missing-name')
   })
 })
+
+describe('空白模块过滤', () => {
+  it('空模块只有标题时略过，有时间或子项目时仍显示', () => {
+    const resume = createSampleResume()
+    const experience = resume.sections.find((section) => section.type === 'experience')!
+    const blank = { id: 'item', title: ' ', subtitle: '', description: '\n' }
+    resume.sections = [experience]
+    experience.data.items = [blank]
+    const issues = () => getPrintReadiness(resume, layout(resume.id, 'fits')).issues
+    expect(issues()).toEqual(['missing-name', 'empty-document', 'empty-sections'])
+    experience.data.items = [{ ...blank, rightText: '2024' }]
+    expect(issues()).toEqual(['missing-name'])
+    experience.data.items = [{ ...blank, projects: [{ ...blank, id: 'project', description: '成果' }] }]
+    expect(issues()).toEqual(['missing-name'])
+  })
+
+  it('只填写联系方式时也允许导出', () => {
+    const resume = createSampleResume()
+    resume.sections = [{ id: 'basic', title: '基本信息', type: 'basics', data: {
+      name: '', title: '', summary: '', contact: { phone: '', email: 'test@example.com', location: '', website: '', github: '' },
+    } }]
+    expect(getPrintReadiness(resume, layout(resume.id, 'fits')).issues).toEqual(['missing-name'])
+  })
+})

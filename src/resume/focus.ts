@@ -85,16 +85,27 @@ export function findResumeTarget(root: HTMLElement, target: ResumeTarget): HTMLE
 
 /** 只滚动指定面板，避免 scrollIntoView 连带移动另一栏或页面。 */
 export function scrollToResumeTarget(container: HTMLElement, element: HTMLElement) {
-  let elementTop = element.getBoundingClientRect().top
+  const rect = element.getBoundingClientRect()
+  let elementTop = rect.top
+  let elementLeft = rect.left
+  let elementWidth = rect.width
+  let left = container.scrollLeft
   let view = element.ownerDocument.defaultView
   // 分页文档位于 iframe 中，要计入预览缩放与 iframe 在外层滚动面板的位置。
   while (view?.frameElement) {
     const frame = view.frameElement as HTMLElement
     const bounds = frame.getBoundingClientRect()
     const width = parseFloat(getComputedStyle(frame).width)
-    elementTop = bounds.top + elementTop * (width ? bounds.width / width : 1)
+    const scale = width ? bounds.width / width : 1
+    elementTop = bounds.top + elementTop * scale
+    elementLeft = bounds.left + elementLeft * scale
+    elementWidth *= scale
+    const relative = elementLeft - container.getBoundingClientRect().left
+    if (relative < 0 || relative + elementWidth > container.clientWidth) {
+      left = container.scrollLeft + relative - Math.max(16, (container.clientWidth - elementWidth) / 2)
+    }
     view = frame.ownerDocument.defaultView
   }
   const top = container.scrollTop + elementTop - container.getBoundingClientRect().top - 24
-  container.scrollTo({ top: Math.max(0, top), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  container.scrollTo({ top: Math.max(0, top), left, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }

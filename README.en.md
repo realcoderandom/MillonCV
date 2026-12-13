@@ -23,7 +23,7 @@ A browser-based resume editor and layout tool. No account or backend needed—re
 | Three editing modes | Module forms, document editor, and Markdown share the same structured content |
 | Experience & modules | Manage work, projects, education, skills, and custom modules; prepend, duplicate, add one-level subprojects, reorder via drag or keyboard, and toggle two-column placement |
 | Templates & typography | 7 templates with customizable colors, fonts, sizes, line height, margins, and headings; click or drag to upload a photo and adjust crop/size |
-| Live pagination | Live A4 page count in preview and editor bars, click-to-locate editing, and Smart One Page for slight single-page overflows |
+| Live pagination | Zoom, full screen, page navigation and two-way navigation in all three modes. Smart One Page can tighten slight overflows. |
 | Multiple resumes & recovery | Create (with starter skeleton), duplicate, rename, and switch; local autosave with form undo/redo, queued delete undo, and snapshots |
 | Backup & export | Import/export Markdown, print to PDF, and switch between desktop split view and mobile editing/preview |
 
@@ -53,12 +53,13 @@ npm run preview
 
 ## Usage
 
-1. **Manage versions**: Create or duplicate resumes from the top menu (new resumes include a blank skeleton). Resume names are separate from the candidate name in the body.
-2. **Organize experience**: Fill fields in Module Editing (`模块编辑`) by default—prepend entries, duplicate items, add subprojects or custom modules, reorder by drag or arrow keys, and toggle main/sidebar columns in two-column templates.
-3. **Switch modes**: Toggle Module (`模块编辑`), Document (`文档编辑`), and Markdown at the top left. Module mode supports `Enter` / `Tab` / `Ctrl/⌘ + Enter` entry and `Ctrl/⌘ + Z` form undo; click preview blocks to jump to fields, or use Preview (`预览`) on mobile.
-4. **Customize styling**: Pick a template in the preview toolbar, or click/drag onto the portrait slot to upload and crop a photo. Colors (`配色`, 6 presets + 2 extra) keep typography intact; Complete Style (`整套风格`) applies color, font, and spacing together; Layout (`排版`) fine-tunes details.
-5. **Save & back up**: Watch the top save indicator and use undo or snapshots when needed. Use Back Up Markdown (`备份 Markdown`) to export; import lives under More File Actions (`更多文件操作`).
-6. **Export PDF**: Click Export PDF (`导出 PDF`), wait for pagination and fonts, then print with **Save as PDF, A4, 100% scale, no headers/footers** (enable **Background graphics** for template colors). Inspect the exported PDF for page count and breaks.
+1. Edit the example, start a blank resume, or import Markdown. The resume menu lets you create, copy and rename documents. A new resume focuses the name field. When renaming, you can use the suggested name based on the candidate and role.
+2. In Module mode (`模块编辑`), copy, prepend, collapse, or reorder entries. Two-column templates let you move sections between columns. Use `Enter`, `Tab` or `Ctrl/⌘ + Enter` to move between fields and `Ctrl/⌘ + Z` for undo.
+3. Switch between Module, Document (`文档编辑`) and Markdown at the top left. Locate the current field or entry in the preview, then click the preview to return to the same editing mode. On phones and narrow tablets, use Preview (`预览`) and Edit (`编辑`) to switch views.
+4. Fit the page to the available width, zoom from 25% to 200%, or open the full-screen preview. Screen zoom leaves A4 output unchanged. Use the page counter to navigate, inspect split entries or apply compact spacing. Desktop also offers a full-width editor.
+5. Compare templates using your resume and its actual page count. Choose Apply (`应用模板`) to keep a layout or press `Esc` to cancel. Both photo controls share the latest upload. Resetting typography preserves the color and photo size.
+6. Use File (`文件`) to import or export Markdown. If saving fails, both retry and emergency export include the latest input.
+7. Export PDF (`导出 PDF`) lists empty sections omitted from the printout. Click one to fill it in. A completely blank resume needs content before export. Choose **Save as PDF, A4, 100% scale, no headers or footers**. Enable **Background graphics** for template backgrounds.
 
 > [!TIP]
 > Smart One Page (`智能一页`) handles slight single-page overflows while keeping longer resumes readable across multiple pages. The final PDF filename is set in your browser's save dialog.
@@ -69,7 +70,7 @@ npm run preview
 
 ### Templates
 
-Seven layouts covering single-column, compact, and sidebar styles—all customizable after selection.
+Seven templates offer single-column, compact, and sidebar layouts. The example shows a trial of Modern while Classic remains active.
 
 ![Template picker showing Classic, Technical Compact, Academic, Accent, Minimal, Business, and Modern](docs/images/templates.png)
 
@@ -90,7 +91,7 @@ Edit by field on mobile and switch to the full A4 preview anytime.
 |:---:|:---:|
 | <img src="docs/images/mobile-editor.png" alt="Mobile module editor with name, target role, contact details, and summary fields" width="300"> | <img src="docs/images/mobile-preview.png" alt="Mobile A4 resume preview with pagination, template, and color controls" width="300"> |
 
-*Captured in local Chromium (1440 × 1080 desktop, 390 × 844 mobile) with sample data and system fonts. Images live in [`docs/images/`](docs/images/).*
+*Captured in local Chromium (1440 × 1080 desktop, 390 × 844 mobile) with sample data and Noto Sans SC. Images live in [`docs/images/`](docs/images/).*
 
 <a id="data"></a>
 
@@ -114,6 +115,7 @@ Resumes are saved in **`localStorage` for the current browser and site** without
 | Issue | Resolution |
 |---|---|
 | Install fails | Verify Node.js and npm versions, and check network or proxy settings from the log |
+| Cropping unavailable | The original photo is kept in memory. Upload it again after a refresh, switching resumes, or restoring a different photo. |
 | Save fails | Retry and export Markdown first, then check storage quotas; do not clear site data |
 | Unreadable after update | Legacy skill groups migrate automatically; if errors persist, download the raw JSON backup first and keep site data |
 | Unexpected Markdown structure | Check the parse notice, undo parsing, or edit in Module mode; keep structure markers in backups |

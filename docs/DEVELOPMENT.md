@@ -107,11 +107,16 @@ src/
 - **分栏与顺序布局**：`layout.order` 与 `layout.regions` 按模块 `id` 存储，新增模块自动追加，失效引用不会隐藏正文。单栏模板忽略但保留已有的分栏配置；双栏模板由插件 `sidebar` 声明默认侧栏模块与栏宽（允许范围 24%–45%）。左侧目录拖拽、右侧表单标题栏的 `主栏 / 侧栏` 一键切换与实时预览共用同一套布局工具；条目与子项目排序直接更新对应数组。
 - **配色体系与对比度**：根节点注入 `--accent`、`--fs`、`--pad`、`--lh` 等排版变量（字号与历史边距采用 px），工作区 UI 的 `--ui-*` 变量与简历纸张主题完全隔离，切换深浅界面不会影响纸张配色。[themeColors.ts](../src/resume/themeColors.ts) 提供 6 个常用色（深蓝、墨灰、雾蓝、灰绿、深青、暖棕）和 2 个更多色（莓红、松绿）；配色面板仅更新 `primaryColor`，不改动字体、字号、间距、照片或布局，「整套风格」预设折叠收纳并在应用时明确覆盖颜色与排版。[colors.ts](../src/templates/colors.ts) 按 5:1 目标对比度从原始主色实时派生 `--accent-text/soft/line/band/on-band/on-dark`，正文保持中性色，不改写已存储的主色值，自定义与历史 CSS 颜色均走相同派生链路。
 
+[TemplatePicker](../src/workspace/TemplatePicker.tsx) 用短示例渲染列表缩略图。仅当前候选使用 `selectResumeTemplate` 派生临时简历，并通过独立的 `ResumePreview previewOnly` 计算真实页数。试用不发布打印快照，取消不会调用 `setTemplate`。排版面板恢复默认时只重置字体、字号、间距与边距，保留配色和照片宽度。
+
 ### 照片与双向定位
 
 - [photo.ts](../src/resume/photo.ts) 负责校验、裁切与压缩本地位图（支持 JPG、PNG、WebP），默认居中裁切并支持缩放（1–2×）与水平 / 垂直偏移微调，最终统一输出 336×432（7:9）、体积受限的 JPEG data URL，不保存临时 blob URL 或外链图片。`BasicsData.photo` 作为独立图片段落随 Markdown 备份。
-- 在模块表单中，未上传照片时点击头像框可直接一步打开文件选择器，头像框与设置弹窗均支持拖拽图片上传或替换；当前会话上传的照片支持在弹窗内实时微调裁切区域。`photoWidth` 属于主题排版字段（范围 56–140px，默认 84×108px），照片在简历中占独立列、简介通栏展示，无照片时不留空列，在侧栏中随可用宽度自适应缩小。
+- 在模块表单中，未上传照片时点击头像框可直接一步打开文件选择器，头像框与设置弹窗均支持拖拽图片上传或替换；[ResumePhotoProvider](../src/editor/photo/ResumePhotoProvider.tsx) 为两个入口共用内存中的原图和裁切参数。提交处理结果前再次确认请求序号、简历、基本信息模块与原照片，防止旧任务覆盖新选择。`photoWidth` 属于主题排版字段（范围 56–140px，默认 84×108px），照片在简历中占独立列、简介通栏展示，无照片时不留空列，在侧栏中随可用宽度自适应缩小。
 - [focus.ts](../src/resume/focus.ts) 通过简历、模块、条目、子项目 `id` 与字段名实现双向定位：预览 DOM 保留 `data-resume-*` 标识，分页后仍可精确定位后续页片段；编辑时仅更新高亮提示，显式点击定位才执行滚动，同时保障链接点击、文本选择与键盘操作不受干扰。
+
+- [headingLocations.ts](../src/resume/markdown/headingLocations.ts) 把源码字符偏移和文档节点位置映射到模块、条目与子项目。切换模式和点击预览沿用当前目标。显式定位请求消费一次，手动滚动后重排按阅读位置恢复。
+- [indentSelection.ts](../src/editor/source/indentSelection.ts) 同步移动选中行与隐藏标题标识，保留反向选区和行末边界。模块编辑通过 `restoreEditorContent` 在一次状态更新中回放正文和布局，保留不可变引用。常规和错误横幅的 Markdown 导出共用 `exportCurrentMarkdown`，先提交草稿再从 Store 读取当前简历。
 
 <a id="pdf"></a>
 
@@ -121,11 +126,13 @@ src/
 
 入口：[ResumePreview](../src/preview/ResumePreview.tsx)、[resumePagination.ts](../src/preview/pagination/resumePagination.ts)、[paginationReady.ts](../src/preview/pagination/paginationReady.ts)、[pdf.ts](../src/preview/pdf.ts)。
 
-1. 使用有效主题渲染隐藏的 A4 源 DOM，待字体与图片就绪后，在独立 iframe 内通过本地打包的 Paged.js 执行分页，最终页数直接取自真实分页结果。
+1. [hasSectionContent](../src/preview/printableSections.ts) 仅在渲染时过滤空模块，保留有联系方式、照片、条目补充文字或子项目的模块。编辑器、Markdown 和快照继续使用完整的 `sections`。使用有效主题渲染隐藏的 A4 源 DOM，待字体与图片就绪后，在独立 iframe 内通过本地打包的 Paged.js 执行分页，最终页数直接取自真实分页结果。
 2. 智能一页综合源内容高度与实际页数进行有限次临时压缩（压缩下限 0.85）；内容超出安全范围时自动恢复原主题与多页排版。压缩参数仅作用于渲染，不写回 Store，状态按 `resume.id:template` 隔离。
 3. [paginationQueue.ts](../src/preview/pagination/paginationQueue.ts) 串行调度分页任务，同时最多保留一个运行中任务和一个最新待办。正文、有效主题或布局变更在停顿 200ms 后触发重排；首次加载、切换简历或切换模板立即调度；版本重命名与 UI 偏好变更不触发重排。过期结果不会发布，组件卸载时取消待办并在运行中任务结束后清理分页器。
 4. 提交分页任务时即登记状态为计算中，计算中与失败状态不可视作已完成结果；分页状态同步反馈至预览区与编辑区底栏，方便窄屏与移动端实时掌握页数。发布结果时将同一批分页 DOM 与样式同步写入 `#resume-print-root` 供打印复用。
 5. 点击导出 PDF 时立即推动待办分页并等待最新分页与图片解码完成（等待期间若有新任务则继续等待最新结果），随后临时设置文档标题并调用 `window.print()`。分页失败时阻断导出，禁止打印旧快照。PDF 由浏览器打印对话框另存生成，应用不内置独立 PDF 生成器。
+
+[usePreviewViewport](../src/preview/usePreviewViewport.ts) 对分页 iframe 做屏幕缩放，根据实际页顶和断点定位。屏幕比例与全屏状态仅在工作区维护，缩放不重新分页。窗口宽度至多 860px 时切换单视图，桌面编辑栏窄于 560px 时默认收起目录。隐藏的面板使用 `inert` 保留布局测量能力，同时退出键盘导航。紧凑排版的还原记录限当前简历和模板，刷新或手动改变字号、行高、边距后失效。
 
 分页与打印样式由 [main.tsx](../src/main.tsx) 统一引入：`print.css` 控制打印规则与防断页，`pagination.css` 切换打印根节点，`paged-document.css` 管理分页文档样式。Web 字体由 [fonts.ts](../src/preview/fonts.ts) 按需加载，离线时自动回退系统字体并可能影响行宽与分页，打印后仍须按[验证指南](VALIDATION.md#browser)核对实际 PDF。
 

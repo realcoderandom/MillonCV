@@ -18,6 +18,7 @@ export const ItemCard = memo(function ItemCard({ item, type, index, count, colla
   children?: ReactNode
 }) {
   const labels = ITEM_LABELS[type]
+  const Heading = type === 'subproject' ? 'h4' : 'h3'
   const name = item.title || `新${labels.noun}`
   const projectCount = type === 'subproject' ? 0 : (item.projects?.length ?? 0)
   const excerpt = collapsed ? inlineToPlain(item.description.replace(/(?:^|\n)\s*[-*+]\s+/g, ' ').replace(/\n+/g, ' ')) : ''
@@ -46,13 +47,21 @@ export const ItemCard = memo(function ItemCard({ item, type, index, count, colla
           <GripVertical size={13} />
         </button>
       )}
-      <h3 id={`module-item-heading-${item.id}`} className="module-item-heading" aria-label={name}>
+      <Heading id={`module-item-heading-${item.id}`} className="module-item-heading" aria-label={name}>
         <button id={`module-item-toggle-${item.id}`} type="button" className="module-item-toggle" onClick={onToggle} aria-label={`${collapsed ? '展开' : '收起'}${labels.noun}：${name}`} aria-expanded={!collapsed} aria-controls={`module-item-body-${item.id}`}>
-          <span className="module-item-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-          <span className="module-item-overview"><span className="module-item-name">{name}</span>{(item.subtitle || item.rightText || (collapsed && projectCount > 0)) && <span className="module-item-meta">{item.subtitle && <span>{item.subtitle}</span>}{item.rightText && <span className="module-item-date">{inlineToPlain(item.rightText)}</span>}{collapsed && projectCount > 0 && <span className="module-item-projects">{projectCount} 个子项目</span>}</span>}{excerpt && <span className="module-item-excerpt">{excerpt}</span>}</span>
+          {type !== 'subproject' && count > 1 && <span className="module-item-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}
+          <span className="module-item-overview">
+            <span className="module-item-name">{name}</span>
+            {collapsed && (item.subtitle || item.rightText || projectCount > 0) && <span className="module-item-meta">
+              {item.subtitle && <span>{item.subtitle}</span>}
+              {item.rightText && <span className="module-item-date">{inlineToPlain(item.rightText)}</span>}
+              {projectCount > 0 && <span className="module-item-projects">{projectCount} 个子项目</span>}
+            </span>}
+            {excerpt && <span className="module-item-excerpt">{excerpt}</span>}
+          </span>
           <ChevronDown size={15} className="module-item-chevron" />
         </button>
-      </h3>
+      </Heading>
       <ModuleContentActions label={`${labels.noun}：${name}`} index={index} count={count} onMove={onMove} onDuplicate={onDuplicate} onDelete={onDelete} />
     </div>
     <div id={`module-item-body-${item.id}`} className="module-item-body" hidden={collapsed}>

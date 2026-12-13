@@ -99,6 +99,3 @@
 
 /* 深底使用经过对比度校正的同色系文字，不影响用户保存的主色。 */
 .resume .accent-soften { --accent: var(--accent-on-dark); --accent-text: var(--accent-on-dark); }
-
-/* 分页文档只等比缩放，屏幕不再用背景线模拟分页。 */
-.resume-page-wrap { position: relative; width: fit-content; margin: 0 auto; --page-w: 794px; }

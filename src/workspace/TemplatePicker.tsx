@@ -1,223 +1,175 @@
-// 模板选择器：按钮触发弹窗，以卡片网格可视化各模板样式，点击切换
-// 卡片用真实模板 Body + 固定示例数据 + transform scale 缩放，所见即所得
-import { memo, useRef, useState } from 'react'
-import { LayoutTemplate, X } from 'lucide-react'
-import type { Resume, Section, TemplateId, ThemeConfig } from '@/resume/model'
-import { TEMPLATES, getTemplate } from '@/templates/registry'
-import { useResumeStore } from '@/state/useResumeStore'
-import { themeStyle } from '@/templates/rendering'
-import { selectWrapCls } from '@/shared/ui/classes'
+// 列表只渲染小样。仅选中的模板用当前简历独立分页，确认后才更新文档。
+import { memo, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { Check, LayoutTemplate, X } from 'lucide-react'
+import { ErrorBoundary } from '@/preview/ErrorBoundary'
+import type { PreviewLayoutStatus } from '@/preview/layout'
+import { ResumePreview } from '@/preview/ResumePreview'
+import type { Resume, Section, TemplateId } from '@/resume/model'
 import { useModalFocus } from '@/shared/hooks/useModalFocus'
+import { Button } from '@/shared/ui/Button'
+import { selectWrapCls } from '@/shared/ui/classes'
+import { flushActiveEditorDraft } from '@/state/editing/editorDraft'
+import { useResumeStore } from '@/state/useResumeStore'
+import { TEMPLATES, getTemplate } from '@/templates/registry'
+import { themeStyle } from '@/templates/rendering'
 import { resolveResumeTheme, selectResumeTemplate } from '@/templates/theme'
+import './template-picker.css'
 
-// 缩略图设计尺寸：与 .resume 一致（794px 宽，A4 比例 210:297）
-const DESIGN_W = 794
-const DESIGN_H = DESIGN_W * (297 / 210) // ≈ 1122
-const THUMB_W = 184
-const SCALE = THUMB_W / DESIGN_W // ≈ 0.232
-const THUMB_H = DESIGN_H * SCALE // ≈ 260
-
-// 固定示例数据：所有卡片共用，保证模板视觉一致可比（不随用户数据变化）
-// 含 basics + experience + skills，体现单栏、侧栏与标题样式的差异
+// 有意只展示页首、经历和技能，避免把 A4 纸张底部的留白缩进小样。
 const THUMBNAIL_SECTIONS: Section[] = [
   {
-    id: 'thumb-basics',
-    type: 'basics',
-    title: '基本信息',
+    id: 'thumb-basics', type: 'basics', title: '基本信息',
     data: {
-      name: '张三',
-      title: '资深前端工程师',
-      contact: {
-        phone: '138-0000-0000',
-        email: 'zhangsan@example.com',
-        location: '上海',
-        website: '',
-        github: 'github.com/zhangsan',
-      },
-      summary: '七年前端开发经验，专注大型 Web 应用架构与性能优化。',
+      name: '张三', title: '前端工程师', summary: '',
+      contact: { phone: '138-0000-0000', email: 'zhangsan@example.com', location: '上海', website: '', github: '' },
     },
   },
   {
-    id: 'thumb-exp',
-    type: 'experience',
-    title: '工作经历',
-    data: {
-      items: [
-        {
-          id: 't1',
-          title: '字节跳动',
-          subtitle: '高级前端工程师',
-          rightText: '2021 - 至今',
-          description: '主导直播中台架构升级，首屏加载从 3.2s 降至 1.1s。',
-        },
-        {
-          id: 't2',
-          title: '腾讯',
-          subtitle: '前端工程师',
-          rightText: '2019 - 2021',
-          description: '负责小程序电商模块，服务 2000 万用户。',
-        },
-      ],
-    },
+    id: 'thumb-exp', type: 'experience', title: '工作经历',
+    data: { items: [{
+      id: 'thumb-item', title: '产品研发中心', subtitle: '高级前端工程师', rightText: '2021 — 至今',
+      description: '- 主导直播中台架构升级，首屏加载时间降至 1.1 秒。\n- 负责前端组件库的设计与维护。',
+    }] },
   },
-  {
-    id: 'thumb-skills',
-    type: 'skills',
-    title: '技能',
-    data: { content: 'React · TypeScript · Vite · Node.js' },
-  },
+  { id: 'thumb-skills', type: 'skills', title: '专业技能', data: { content: 'React · TypeScript · Vite · Node.js' } },
 ]
 
-// 单个模板缩略图：真实渲染 Body，transform scale 缩放到卡片尺寸
-const TemplateThumb = memo(function TemplateThumb({
-  id,
-  theme,
-}: {
-  id: TemplateId
-  theme: ThemeConfig
-}) {
+const TemplateThumb = memo(function TemplateThumb({ id, resume }: { id: TemplateId; resume: Resume }) {
   const { Body } = getTemplate(id)
+  const theme = resolveResumeTheme(selectResumeTemplate(resume, id))
   return (
-    <div aria-hidden="true" {...{ inert: '' }} className="overflow-hidden rounded-[4px] bg-white" style={{ width: THUMB_W, height: THUMB_H }}>
-      {/* position: relative 锚定缩放；pointer-events:none 防止缩略图内链接吞点击 */}
-      <div
-        className={`resume ${id}`}
-        style={{
-          ...themeStyle(theme),
-          width: DESIGN_W,
-          height: DESIGN_H,
-          transform: `scale(${SCALE})`,
-          transformOrigin: 'top left',
-          position: 'relative',
-          boxShadow: 'none',
-          pointerEvents: 'none',
-        }}
-      >
+    <div aria-hidden="true" {...{ inert: '' }} className="template-sample">
+      <div className={`resume ${id}`} style={themeStyle(theme)}>
         <Body sections={THUMBNAIL_SECTIONS} />
       </div>
     </div>
   )
 })
 
-interface Props {
+interface DialogProps {
   resume: Resume
+  onClose: () => void
+  triggerRef: RefObject<HTMLButtonElement>
 }
 
-export function TemplatePicker({ resume }: Props) {
-  const setTemplate = useResumeStore((s) => s.setTemplate)
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+function navigateTemplates(event: KeyboardEvent<HTMLDivElement>) {
+  const choices = Array.from(event.currentTarget.querySelectorAll('button'))
+  const index = choices.indexOf(event.target as HTMLButtonElement)
+  if (index < 0) return
+  let next: number
+  switch (event.key) {
+    case 'ArrowRight': case 'ArrowDown': next = (index + 1) % choices.length; break
+    case 'ArrowLeft': case 'ArrowUp': next = (index + choices.length - 1) % choices.length; break
+    case 'Home': next = 0; break
+    case 'End': next = choices.length - 1; break
+    default: return
+  }
+  event.preventDefault()
+  choices[next].focus()
+  choices[next].click()
+}
+
+function TemplateDialog({ resume, onClose, triggerRef }: DialogProps) {
+  const setTemplate = useResumeStore(s => s.setTemplate)
+  const [selection, setSelection] = useState(resume.template)
+  const [layout, setLayout] = useState<PreviewLayoutStatus | null>(null)
+  const [actualSize, setActualSize] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const selectedRef = useRef<HTMLButtonElement>(null)
+  const currentLabel = getTemplate(resume.template).label
+  const legacy = !TEMPLATES.some(t => t.id === resume.template)
+  const selected = getTemplate(selection)
+  const trial = useMemo(() => selection === resume.template ? resume : selectResumeTemplate(resume, selection), [resume, selection])
+  const ready = layout && !layout.pending && !layout.error
+  const canApply = ready && selection !== resume.template
 
-  const currentTpl = getTemplate(resume.template)
+  useModalFocus({ containerRef: dialogRef, initialFocusRef: selectedRef, restoreFocusRef: triggerRef, onClose })
 
-  useModalFocus({
-    active: open,
-    containerRef: dialogRef,
-    initialFocusRef: closeButtonRef,
-    restoreFocusRef: triggerRef,
-    onClose: () => setOpen(false),
-  })
-
-  const currentLabel = currentTpl.label
-  const legacyCurrent = !TEMPLATES.some((template) => template.id === resume.template)
+  const apply = () => {
+    if (!canApply) return
+    flushSync(flushActiveEditorDraft)
+    setTemplate(resume.id, selection)
+    onClose()
+  }
 
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`${selectWrapCls} template-trigger`}
-        onClick={() => setOpen(true)}
-        title="切换布局模板"
-        aria-label={`模板：${currentLabel}，切换布局模板`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-      >
-        <LayoutTemplate size={14} className="text-[var(--muted)] flex-shrink-0" />
-        <span className="text-[13px] text-[var(--fg-dim)]">模板</span>
-        <span className="text-[13px] text-[var(--fg)] font-medium">{currentLabel}</span>
-      </button>
-
-      {open && (
-        <div
-          data-no-print
-          className="ui-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
-          onClick={() => setOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="template-dialog-title"
-        >
-          {/* 遮罩点击关闭；面板 stopPropagation 阻止冒泡 */}
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            className="template-dialog ui-dialog-panel max-h-[85dvh] max-w-[92vw] overflow-y-auto border border-[var(--border)] bg-[var(--panel-raised)] shadow-[var(--shadow-soft)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-start justify-between gap-6">
-              <div className="min-w-0 flex-1">
-                <h2 id="template-dialog-title" className="text-[20px] font-medium text-[var(--fg)]">
-                  选择模板
-                </h2>
-                <p className="mt-1 text-[12px] text-[var(--muted)]">
-                  {TEMPLATES.length} 款版式，按求职场景选择，颜色和排版可以稍后微调。
-                </p>
-                {legacyCurrent && (
-                  <p className="mt-2 text-[12px] text-[var(--fg-dim)]" role="status">
-                    当前使用的「{currentLabel}」已停止提供新选择，现有版式仍可继续编辑与导出。
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  ref={closeButtonRef}
-                  type="button"
-                  aria-label="关闭模板选择"
-                  onClick={() => setOpen(false)}
-                  className="ui-icon-button h-8 w-8"
-                >
-                  <X size={15} />
+    <div data-no-print className="template-backdrop ui-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="template-dialog-title"
+      onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="template-dialog ui-dialog-panel" ref={dialogRef} tabIndex={-1}>
+        <header className="template-dialog-heading">
+          <h2 id="template-dialog-title">选择模板</h2>
+          <span className="template-current">当前使用「{currentLabel}」</span>
+          <div className="template-zoom" role="group" aria-label="试用预览缩放">
+            <button type="button" aria-pressed={!actualSize} onClick={() => setActualSize(false)}>适宽</button>
+            <button type="button" aria-pressed={actualSize} onClick={() => setActualSize(true)}>100%</button>
+          </div>
+          <button type="button" className="ui-icon-button" aria-label="关闭模板选择" onClick={onClose}><X size={17} /></button>
+        </header>
+        {legacy && <p className="template-legacy" role="status">「{currentLabel}」仍可编辑和导出。更换后将无法从列表重新选择。</p>}
+        <div className="template-browser">
+          <div className="template-options" role="group" aria-label="可用模板" onKeyDown={navigateTemplates}>
+            {TEMPLATES.map(t => {
+              const active = selection === t.id
+              const kind = getTemplate(t.id).sidebar ? '侧栏' : t.id === 'technicalCompact' ? '紧凑' : '单栏'
+              return (
+                <button key={t.id} type="button" className="template-card"
+                  ref={active ? selectedRef : null}
+                  title={`${t.label}：${t.bestFor}`}
+                  aria-label={`${t.label}，适合${t.bestFor}，${t.description}`}
+                  aria-current={t.id === resume.template || undefined}
+                  aria-pressed={active}
+                  onClick={event => {
+                    if (active) return
+                    event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                    setLayout(null)
+                    setSelection(t.id)
+                  }}>
+                  <TemplateThumb id={t.id} resume={resume} />
+                  <span className="template-card-info">
+                    <span className="template-card-label">{t.label}<small>{kind}</small></span>
+                    <span className="template-card-scene">{t.bestFor}</span>
+                  </span>
+                  {active && <Check className="template-picked" size={15} strokeWidth={2.5} aria-hidden="true" />}
                 </button>
-              </div>
-            </div>
-            <div className="template-grid">
-              {TEMPLATES.map((t) => {
-                const selected = t.id === resume.template
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setTemplate(resume.id, t.id)
-                      setOpen(false)
-                    }}
-                    className={`template-card flex w-[202px] flex-col border p-2 text-left transition-colors ${
-                      selected
-                        ? 'border-[var(--ui-accent)] bg-[var(--ui-selected)]'
-                        : 'border-[var(--border)] hover:border-[var(--border-strong-hover)] hover:bg-[var(--hover)]'
-                    }`}
-                    title={`${t.label}：${t.bestFor}`}
-                    aria-label={`${t.label}，适合${t.bestFor}，${t.description}`}
-                    aria-pressed={selected}
-                  >
-                    <div className="self-center">
-                      <TemplateThumb id={t.id} theme={resolveResumeTheme(selectResumeTemplate(resume, t.id))} />
-                    </div>
-                    <span className="mt-2 flex w-full items-center justify-between gap-2">
-                      <span className="text-[13px] font-medium text-[var(--fg)]">{t.label}</span>
-                      {selected && <span className="text-[11px] font-medium text-[var(--ui-accent)]">当前</span>}
-                    </span>
-                    <span className="mt-1 text-[10px] font-medium text-[var(--fg-dim)]">{t.bestFor}</span>
-                    <span className="mt-0.5 text-[10px] leading-relaxed text-[var(--muted)]">{t.description}</span>
-                  </button>
-                )
-              })}
-            </div>
+              )
+            })}
+          </div>
+          <div className="template-trial" role="region" tabIndex={0} aria-label={`${selected.label}模板试用`}>
+            <ErrorBoundary sections={trial.sections}>
+              <ResumePreview resume={trial} previewOnly zoom={actualSize ? 1 : undefined} onLayoutStatus={setLayout} />
+            </ErrorBoundary>
           </div>
         </div>
-      )}
-    </>
+        <footer className="template-dialog-footer">
+          <div className="template-summary">
+            <div role="status">
+              <strong>{selected.label}</strong>
+              <span>{layout?.error ? '分页失败' : ready ? `A4 · ${layout.pageCount} 页` : '分页中…'}</span>
+              {ready && layout.result === 'compressed' && <span>已压缩 {layout.compressionPercent}%</span>}
+            </div>
+            <p>{selected.description}</p>
+          </div>
+          <Button type="button" onClick={onClose}>取消</Button>
+          <Button type="button" variant="primary" disabled={!canApply} onClick={apply}>应用模板</Button>
+        </footer>
+      </div>
+    </div>
   )
+}
+
+export function TemplatePicker({ resume }: { resume: Resume }) {
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const currentLabel = getTemplate(resume.template).label
+  return <>
+    <button ref={triggerRef} type="button" className={`${selectWrapCls} template-trigger`}
+      onClick={() => { flushSync(flushActiveEditorDraft); setOpen(true) }}
+      title="切换布局模板" aria-label={`模板：${currentLabel}，切换布局模板`} aria-haspopup="dialog" aria-expanded={open}>
+      <LayoutTemplate size={14} className="text-[var(--muted)] flex-shrink-0" />
+      <span className="text-[13px] text-[var(--fg-dim)]">模板</span>
+      <span className="text-[13px] text-[var(--fg)] font-medium">{currentLabel}</span>
+    </button>
+    {open && createPortal(<TemplateDialog key={resume.id} resume={resume} onClose={() => setOpen(false)} triggerRef={triggerRef} />, document.body)}
+  </>
 }

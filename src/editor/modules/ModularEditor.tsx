@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { ChevronDown, List, Pencil, Plus, Redo2, Undo2 } from 'lucide-react'
-import type { Resume, Section, SectionType } from '@/resume/model'
+import type { ItemSection, Resume, Section, SectionType } from '@/resume/model'
 import { SECTION_TYPE_LABELS } from '@/resume/model'
 import { useResumeStore } from '@/state/useResumeStore'
 import { isItemSection } from '@/resume/sections'
@@ -30,19 +30,19 @@ interface Props {
 
 export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTargetChange, focusRequest }: Props) {
   const commands = useMemo(() => createResumeCommands(resume.id, useResumeStore.getState), [resume.id])
-  const setSections = useResumeStore((state) => state.setSections)
+  const restoreEditorContent = useResumeStore((state) => state.restoreEditorContent)
   const setLayout = useResumeStore((state) => state.setLayout)
   const navigationWidth = useResumeStore((state) => state.moduleNavigationWidth)
   const applyHistory = useCallback((snapshot: ModularSnapshot) => {
-    setSections(resume.id, snapshot.sections)
-    setLayout(resume.id, snapshot.layout)
-  }, [resume.id, setLayout, setSections])
+    restoreEditorContent(resume.id, snapshot)
+  }, [resume.id, restoreEditorContent])
   const history = useModularHistory({ sections: resume.sections, layout: resume.layout, onApply: applyHistory })
   const [activeSectionId, setActiveSectionId] = useState<string | null>(() => resume.sections.find((section) => section.type === 'basics')?.id ?? orderSections(resume.sections, resume.layout?.order)[0]?.id ?? null)
   const [managingModules, setManagingModules] = useState(false)
-  const [navigationCollapsed, setNavigationCollapsed] = useState(false)
+  const [userCollapsed, setNavigationCollapsed] = useState<boolean>()
   const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false)
   const [editorWidth, setEditorWidth] = useState(0)
+  const navigationCollapsed = userCollapsed ?? editorWidth < 560
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
   const [collapsedItems, setCollapsedItems] = useState<Set<string>>(() => new Set(resume.sections.flatMap((section) => isItemSection(section)
     ? [
@@ -55,6 +55,7 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
   const navigationRef = useRef<HTMLElement>(null)
   const directoryToggleRef = useRef<HTMLButtonElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const selectedSection = useRef<string | null>(null)
   const mobileDirectoryExpanded = mobileDirectoryOpen || managingModules
   const navigationMode = resolveModuleNavigationMode(editorWidth, isMobile, navigationCollapsed, mobileDirectoryExpanded)
   const maxNavigationWidth = maximumModuleNavigationWidth(editorWidth)
@@ -86,6 +87,7 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
     target?.focus({ preventScroll: true })
   }), [])
   const showSection = (sectionId: string, rename = false) => {
+    selectedSection.current = sectionId
     setActiveSectionId(sectionId)
     onTargetChange({ resumeId: resume.id, sectionId })
     setCollapsedSections((previous) => {
@@ -110,7 +112,7 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
         const input = document.getElementById(`module-title-${sectionId}`) as HTMLInputElement | null
         input?.focus({ preventScroll: true })
         input?.select()
-      }
+      } else if (isMobile) directoryToggleRef.current?.focus({ preventScroll: true })
     })
   }
   const addSection = (type: SectionType) => {
@@ -167,15 +169,26 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
     placeSection(section.id, { region: nextRegion, sectionId: lastPeer?.id, edge: 'after' })
   }
 
+  const toggleAllItems = useCallback((section: ItemSection) => {
+    const ids = section.data.items.map((item) => item.id)
+    setCollapsedItems((previous) => {
+      const next = new Set(previous)
+      const expand = ids.every((id) => next.has(id))
+      ids.forEach((id) => expand ? next.delete(id) : next.add(id))
+      return next
+    })
+  }, [])
+
   const renderBody = (section: Section): ReactElement => {
     switch (section.type) {
       case 'basics': return <BasicsEditor section={section} resume={resume} commands={commands} />
-      case 'experience': case 'education': case 'projects': return <ItemsEditor section={section} commands={commands} collapsedItems={collapsedItems} onToggle={toggleItem} onExpand={expandItem} onRemove={removeItem} onFocus={focus} />
+      case 'experience': case 'education': case 'projects': return <ItemsEditor section={section} commands={commands} collapsedItems={collapsedItems} onToggle={toggleItem} onToggleAll={toggleAllItems} onExpand={expandItem} onRemove={removeItem} onFocus={focus} />
       case 'skills': case 'custom': return <MarkdownField field="content" label={section.type === 'skills' ? '技能内容' : '模块内容'} placeholder={section.type === 'skills' ? '按类别列出你的专业技能、工具与技术栈…' : '填写证书、荣誉、个人作品或其他补充内容…'} hint={section.type === 'skills' ? '按类别组织，优先填写与目标岗位相关的技能。' : '补充证书、荣誉或其他值得展示的内容。'} value={section.data.content} onChange={(content) => commands.setContent(section.id, content)} />
     }
   }
 
   const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0]
+  const activeName = activeSection ? activeSection.title || SECTION_TYPE_LABELS[activeSection.type] : '模块目录'
   const sectionOrder = sections.map((section) => section.id).join(',')
 
   // 目录跟随连续表单的滚动位置；内容增减或窗口变化时重新测量，不抢输入焦点。
@@ -193,8 +206,12 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
         if (panel.getBoundingClientRect().top > threshold) break
         current = panel
       }
-      if (container.scrollHeight <= container.clientHeight + 2) current = panels[0]
-      else if (container.scrollTop + container.clientHeight >= container.scrollHeight - 2) current = panels[panels.length - 1]
+      if (container.scrollTop + container.clientHeight >= container.scrollHeight - 2) {
+        // 靠近页尾的短模块不能滚到顶部，保留明确选择，直到用户主动滚动。
+        const selected = panels.find((panel) => panel.dataset.sectionId === selectedSection.current)
+        const visible = selected && selected.getBoundingClientRect().bottom > container.getBoundingClientRect().top
+        current = visible ? selected : container.scrollHeight <= container.clientHeight + 2 ? panels[0] : panels[panels.length - 1]
+      }
       setActiveSectionId(current.dataset.sectionId ?? null)
     }
     const schedule = () => {
@@ -218,15 +235,7 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
     const region = sidebar ? regionOf(section) : undefined
     return <ModuleContentActions label={`模块：${name}`} onRename={() => showSection(section.id, true)}
       itemsCollapsed={isItemSection(section) && section.data.items.every((item) => collapsedItems.has(item.id))}
-      onToggleItems={isItemSection(section) && section.data.items.length ? () => {
-        const ids = section.data.items.map((item) => item.id)
-        setCollapsedItems((previous) => {
-          const next = new Set(previous)
-          const expand = ids.every((id) => next.has(id))
-          ids.forEach((id) => expand ? next.delete(id) : next.add(id))
-          return next
-        })
-      } : undefined}
+      onToggleItems={isItemSection(section) && section.data.items.length ? () => toggleAllItems(section) : undefined}
       region={region}
       onToggleRegion={sidebar ? () => toggleSectionRegion(section) : undefined}
       index={peers.findIndex((candidate) => candidate.id === section.id)} count={peers.length}
@@ -274,7 +283,8 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
         ? element.querySelector<HTMLElement>('input, textarea, [contenteditable="true"]') ?? element.querySelector<HTMLElement>('button') ?? element
         : element.querySelector<HTMLElement>('.module-item-toggle, .module-title-input') ?? element
       control.focus({ preventScroll: true })
-      scrollToResumeTarget(container, element)
+      if (target.field === 'name' && element.closest('.module-detail') === container.firstElementChild) container.scrollTop = 0
+      else scrollToResumeTarget(container, element)
     })
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, resume.id])
@@ -290,7 +300,7 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
       }
     }
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || !mobileDirectoryOpen) return
+      if (event.key !== 'Escape' || !mobileDirectoryOpen || event.defaultPrevented || (event.target as Element).closest('.precision-popover')) return
       setMobileDirectoryOpen(false)
       setManagingModules(false)
       const toggle = isMobile ? directoryToggleRef.current : navigationRef.current?.querySelector<HTMLButtonElement>('.module-directory-collapse')
@@ -328,14 +338,32 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
       <button type="button" className="module-navigation-button" aria-label="重做" title="重做（Ctrl/⌘ + Shift + Z）" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={15} /></button>
     </div>
     <div className="module-compact-controls">
-      {sections.length > 0 && <label className="module-jump"><span className="sr-only">跳转到模块</span><select value={activeSection?.id ?? ''} onChange={(event) => showSection(event.target.value)}>{sections.map((section) => <option key={section.id} value={section.id}>{section.title || SECTION_TYPE_LABELS[section.type]}</option>)}</select><ChevronDown size={13} aria-hidden="true" /></label>}
-      <button ref={directoryToggleRef} type="button" className="module-navigation-button module-directory-toggle" aria-label={mobileDirectoryExpanded ? '收起模块目录' : '展开模块目录'} title="模块目录与管理" aria-expanded={mobileDirectoryExpanded} aria-controls={directoryId} onClick={() => { setMobileDirectoryOpen(!mobileDirectoryExpanded); if (mobileDirectoryExpanded) setManagingModules(false) }}><List size={16} /></button>
+      <button ref={directoryToggleRef} type="button" className="module-directory-toggle"
+        aria-label={mobileDirectoryExpanded ? '收起模块目录' : '展开模块目录'} aria-describedby={`${directoryId}-current`}
+        title={`模块目录与管理 · ${activeName}`} aria-expanded={mobileDirectoryExpanded} aria-controls={directoryId}
+        onClick={(event) => {
+          setMobileDirectoryOpen(!mobileDirectoryExpanded)
+          if (mobileDirectoryExpanded) setManagingModules(false)
+          else if (event.detail === 0) requestAnimationFrame(() => {
+            const directory = navigationRef.current
+            const current = directory?.querySelector<HTMLButtonElement>('[aria-current="location"]') ?? directory?.querySelector<HTMLButtonElement>('.module-add-button')
+            current?.focus()
+          })
+        }}>
+        <List className="module-directory-icon" size={15} aria-hidden="true" />
+        <span id={`${directoryId}-current`}>{activeName}</span>
+        <ChevronDown size={13} aria-hidden="true" />
+      </button>
     </div>
   </>
 
   return <div className="modular-editor" ref={rootRef} style={{ '--module-navigation-width': `${automaticNavigationWidth}px`, '--module-navigation-overlay-width': `${navigationWidth}px` } as CSSProperties} data-navigation-mode={navigationMode} data-navigation-density={navigationDensity} onKeyDown={handleHistoryKeyDown} onFocusCapture={(event) => {
     const target = readResumeTarget(event.target, event.currentTarget, resume.id)
-    if (target) onTargetChange(target)
+    if (target) {
+      selectedSection.current = target.sectionId
+      setActiveSectionId(target.sectionId)
+      onTargetChange(target)
+    }
   }}>
     {renderToolbar(toolbarControls)}
     <ModuleNavigation resume={resume} sections={sections} activeSectionId={activeSection?.id} id={directoryId} navigationRef={navigationRef} mode={navigationMode} width={navigationPanelWidth} maximumWidth={maxNavigationWidth} managing={managingModules}
@@ -346,7 +374,7 @@ export function ModularEditor({ resume, isMobile, onRemove, renderToolbar, onTar
         else { setNavigationCollapsed(!navigationCollapsed); setMobileDirectoryOpen(false) }
         setManagingModules(false)
       }} />
-    <div className="module-editor-scroll" ref={scrollRef}>
+    <div className="module-editor-scroll" ref={scrollRef} onWheel={() => { selectedSection.current = null }} onTouchMove={() => { selectedSection.current = null }}>
     {sections.length > 0 ? sections.map((section) => {
       const collapsed = collapsedSections.has(section.id)
       const name = section.title || SECTION_TYPE_LABELS[section.type]

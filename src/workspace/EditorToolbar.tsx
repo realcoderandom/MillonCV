@@ -14,9 +14,10 @@ interface Props {
   onModeChange: (mode: EditMode) => void
   onPreview: () => void
   children?: ReactNode
+  extra?: ReactNode
 }
 
-export function EditorToolbar({ mode, onModeChange, onPreview, children }: Props) {
+export function EditorToolbar({ mode, onModeChange, onPreview, children, extra }: Props) {
   const current = MODES.find((candidate) => candidate.value === mode) ?? MODES[0]
   const Icon = current.icon
   return <div className="pane-head editor-workspace-head">
@@ -36,5 +37,6 @@ export function EditorToolbar({ mode, onModeChange, onPreview, children }: Props
     <button type="button" className="editor-preview-button" onClick={onPreview} title="定位到预览中的当前内容" aria-label="定位预览">
       <Eye size={15} /><span className="editor-preview-desktop-label">定位预览</span><span className="editor-preview-mobile-label">预览</span>
     </button>
+    {extra}
   </div>
 }

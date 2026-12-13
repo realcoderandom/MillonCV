@@ -88,10 +88,15 @@ export class ResumePaginator {
     return Math.max(1, flow.total)
   }
 
+  resizeFrame() {
+    const height = Math.ceil(this.root.getBoundingClientRect().height)
+    this.frame.style.height = `${height}px`
+    this.frame.parentElement?.style.setProperty('--pages-height', `${height}px`)
+  }
+
   publish(printRoot: HTMLElement, printStyles: HTMLStyleElement) {
     printRoot.replaceChildren(...Array.from(this.root.childNodes, (node) => node.cloneNode(true)))
     printStyles.textContent = Array.from(this.document.querySelectorAll('style'), (style) => style.textContent).join('\n')
-    this.frame.style.height = `${Math.ceil(this.root.getBoundingClientRect().height)}px`
     delete printRoot.dataset.paginationError
   }
 

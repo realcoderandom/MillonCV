@@ -37,6 +37,9 @@ export interface ParsedHeading {
   metadata: HeadingMetadata
 }
 
+// 计入未绑定的顶层标题，便于文档编辑器按节点顺序匹配新标题，不依赖标题文本。
+type HeadingObserver = (heading: ParsedHeading, headingIndex: number) => void
+
 // blockquote token → Markdown 引用文本（每行补 `>` 前缀，保持多行引用规范）
 // extractBlockquote 仅去 `>` 取纯文本，这里按行重新补前缀，使序列化往返稳定；
 // 非 basics 模块的 `>` 经任务3弱化为「仅行间距」样式，但数据层保留 blockquote 语义
@@ -141,7 +144,7 @@ function sectionContentKey(section: Section): string {
   }
 }
 
-export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?: (heading: ParsedHeading) => void): Section[] {
+export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?: HeadingObserver): Section[] {
   if (!md.trim()) return []
   // rowSplit 是 render.ts 注册的自定义 block token（|| 行内右对齐），parse 不识别会丢弃内容。
   // 这里转回 paragraph（text=raw.trim() 即 "left || right"），让下游按段落文本处理，
@@ -156,7 +159,8 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
   let previousItem: DatedItem | undefined
   let customBuf: { title: string; content: string[]; id?: string; explicit?: boolean; section?: Section } | null = null
   let pendingMetadata: HeadingMetadata | null = null
-  const headingBindings: { offset: number; metadata: () => HeadingMetadata | null }[] = []
+  const headingBindings: { offset: number; index: number; metadata: () => HeadingMetadata | null }[] = []
+  let headingIndex = -1
   let tokenOffset = 0
   const explicitSectionIds = new Set<string>()
   // 预留显式 id，避免前面新增的同名章节先通过启发式匹配占用它。
@@ -268,6 +272,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
       }
     }
     if (tk.type === 'heading') {
+      headingIndex++
       const metadata = pendingMetadata && metadataMatchesLevel(pendingMetadata, tk.depth) ? pendingMetadata : null
       pendingMetadata = null
       if (tk.depth === 1) {
@@ -289,7 +294,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
           },
         }
         sections.push(basics)
-        headingBindings.push({ offset: headingOffset, metadata: () => ({ kind: 'section', id: basics.id, type: 'basics', title: basics.title }) })
+        headingBindings.push({ offset: headingOffset, index: headingIndex, metadata: () => ({ kind: 'section', id: basics.id, type: 'basics', title: basics.title }) })
         current = null
       } else if (tk.depth === 2) {
         flushCurrent()
@@ -315,7 +320,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
         // 保存对象引用，后续启发式复用 id 时也能读到最终值。
         const section = current
         const buffer = customBuf
-        headingBindings.push({ offset: headingOffset, metadata: () => {
+        headingBindings.push({ offset: headingOffset, index: headingIndex, metadata: () => {
           const resolved = section ?? buffer?.section
           if (!resolved || !sections.some((candidate) => candidate.id === resolved.id)) return null
           return { kind: 'section', id: resolved.id, type: resolved.type }
@@ -337,7 +342,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
               : previous ? claimId(previous.id, usedSubprojectIds) : uid()
             currentSubproject = { id, description: '', ...head }
             const project = currentSubproject
-            headingBindings.push({ offset: headingOffset, metadata: () => ({ kind: 'subproject', id: project.id }) })
+            headingBindings.push({ offset: headingOffset, index: headingIndex, metadata: () => ({ kind: 'subproject', id: project.id }) })
             currentItem.projects ??= []
             currentItem.projects.push(currentSubproject)
             continue
@@ -353,7 +358,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
             : prevItem ? claimId(prevItem.id, usedItemIds) : uid()
           currentItem = { id: itemId, description: '', ...m }
           const item = currentItem
-          headingBindings.push({ offset: headingOffset, metadata: () => ({ kind: 'item', id: item.id }) })
+          headingBindings.push({ offset: headingOffset, index: headingIndex, metadata: () => ({ kind: 'item', id: item.id }) })
           previousItem = prevItem
           currentSubproject = null
           ;(current.data as ListSectionData).items.push(currentItem)
@@ -571,7 +576,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
   if (onHeading) {
     for (const binding of headingBindings) {
       const metadata = binding.metadata()
-      if (metadata) onHeading({ offset: binding.offset, metadata })
+      if (metadata) onHeading({ offset: binding.offset, metadata }, binding.index)
     }
   }
   return sections
@@ -581,7 +586,7 @@ export function parseMarkdownToSections(md: string, prev?: Section[], onHeading?
  * 在保持原解析结果不变的前提下，标记用户需要知情的结构变化。
  * 既有 custom 分节继续编辑不重复提示；首次兜底或同位置分节变型才提示。
  */
-export function parseMarkdownWithDiagnostics(md: string, prev: Section[], onHeading?: (heading: ParsedHeading) => void): ParseResult {
+export function parseMarkdownWithDiagnostics(md: string, prev: Section[], onHeading?: HeadingObserver): ParseResult {
   const sections = parseMarkdownToSections(md, prev, onHeading)
   const previous = prev.filter((section) => section.type !== 'basics')
   const next = sections.filter((section) => section.type !== 'basics')

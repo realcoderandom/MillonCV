@@ -78,6 +78,16 @@ export function ModuleNavigation({ resume, sections, activeSectionId, id, naviga
   const layoutKey = `${regions.map((region) => `${region}:${displayGroups[region].map((section) => section.id).join(',')}`).join('|')}:${draggingId ?? ''}:${managing}`
   useModuleListMotion(navigationRef, layoutKey, Boolean(draggingId || landing || keyboardMotion.current), `${mode}:${width}`, landing?.id)
   useLayoutEffect(() => { keyboardMotion.current = false }, [layoutKey])
+  useLayoutEffect(() => {
+    const directory = navigationRef.current
+    if (!directory || mode === 'hidden' || dragRef.current) return
+    const active = directory.querySelector<HTMLElement>('[aria-current="location"]')
+    if (!active) return
+    const bounds = directory.getBoundingClientRect()
+    const row = active.getBoundingClientRect()
+    if (row.top < bounds.top) directory.scrollTop += row.top - bounds.top - 8
+    else if (row.bottom > bounds.bottom) directory.scrollTop += row.bottom - bounds.bottom + 8
+  }, [activeSectionId, mode, navigationRef])
 
   const updateDrop = useCallback((x: number, y: number, draggedId: string) => {
     const nav = navigationRef.current
@@ -261,8 +271,9 @@ export function ModuleNavigation({ resume, sections, activeSectionId, id, naviga
     const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? navigationOrder.length - 1
       : (index + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1) + navigationOrder.length) % navigationOrder.length
     const next = navigationOrder[nextIndex]
-    onSelect(next.id)
-    document.getElementById(`module-open-${next.id}`)?.focus({ preventScroll: true })
+    // 浮层目录中先用方向键浏览，按 Enter 再选中，避免按一次方向键就关闭。
+    if (mode !== 'drawer' && mode !== 'overlay') onSelect(next.id)
+    document.getElementById(`module-open-${next.id}`)?.focus()
   }
   const draggedSection = sections.find((section) => section.id === (draggingId ?? landing?.id))
 
@@ -274,11 +285,14 @@ export function ModuleNavigation({ resume, sections, activeSectionId, id, naviga
       <div className="module-navigation-heading">
         <h2>简历模块<span className="module-navigation-count" aria-label={`${sections.length} 个模块`}>{sections.length}</span></h2>
         <div className="module-navigation-tools">
-          <button type="button" className={`module-navigation-button module-manage-toggle${managing ? ' is-active' : ''}`} aria-label="管理模块与布局" aria-pressed={managing} title={managing ? '完成调整' : '模块与布局设置'} onClick={onToggleManaging}>{managing ? <Check size={15} /> : <Settings2 size={15} />}</button>
+          <button type="button" className={`module-navigation-button module-manage-toggle${managing ? ' is-active' : ''}`} aria-label="管理模块与布局" aria-pressed={managing} title={managing ? '完成调整' : '模块与布局设置'} onClick={onToggleManaging}>
+            {managing ? <Check size={15} /> : <Settings2 size={15} />}
+            {mode === 'drawer' && <span>{managing ? '完成' : '管理'}</span>}
+          </button>
           <button type="button" className="module-navigation-button module-directory-collapse" aria-label={mode === 'rail' ? '展开模块目录' : '收起模块目录'} title={mode === 'rail' ? '展开目录' : '收起目录'} aria-expanded={mode !== 'rail'} aria-controls={id} onClick={onToggleCollapsed}>{mode === 'rail' ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
         </div>
       </div>
-      <p className="module-navigation-hint">{sidebar ? '拖动调整顺序或主／侧栏' : '拖动模块调整简历顺序'}</p>
+      <p className="module-navigation-hint">{sidebar ? '拖动排序或切换分栏' : '拖动模块调整顺序'}</p>
       <span className="sr-only" id={helpId}>按住手柄拖动模块。聚焦手柄后，上下方向键调整顺序，左右方向键切换主栏和侧栏。拖动时按 Escape 取消。</span>
       <nav id={id} className="module-directory" aria-label="模块导航">
         {regions.map((region) => <div key={region} className="module-nav-group" data-module-region={region}>

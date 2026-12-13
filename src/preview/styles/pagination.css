@@ -1,8 +1,12 @@
 .resume-measure { position: fixed; left: -10000px; top: 0; width: 210mm; visibility: hidden; pointer-events: none; }
 .resume-measure .resume { width: 210mm; aspect-ratio: auto; min-height: 0; }
-.resume-pages-frame { display: block; width: 210mm; border: 0; background: transparent; }
-.pagination-message { margin: 0 auto 12px; max-width: 210mm; font-size: 12px; color: var(--muted); }
+/* 缩放只作用于屏幕上的 iframe。外框按缩放后尺寸占位，避免影响内部 A4 度量。 */
+.resume-page-wrap { --view-scale: 1; position: relative; width: calc(210mm * var(--view-scale)); height: calc(var(--pages-height, 297mm) * var(--view-scale)); margin-inline: auto; overflow: clip; }
+.preview-empty { position: absolute; inset: 20% 8px auto; text-align: center; color: #596273; z-index: 1; pointer-events: none; font-size: 14px; }
+.resume-pages-frame { display: block; transform: scale(var(--view-scale)); transform-origin: left top; width: 210mm; border: 0; background: transparent; }
+.pagination-message { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: var(--ui-radius-sm); background: var(--panel); max-width: 210mm; font-size: 12px; color: var(--muted); }
 .pagination-message[role="alert"] { color: var(--danger); }
+.preview-pane { position: relative; }
 #resume-print-root { display: none; }
 @media print {
   body:has(#resume-print-root) > #root { display: none !important; }

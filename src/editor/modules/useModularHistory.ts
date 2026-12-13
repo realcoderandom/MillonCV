@@ -32,8 +32,7 @@ export function useModularHistory({ sections, layout, onApply }: Options) {
   const pastRef = useRef<ModularSnapshot[]>([])
   const futureRef = useRef<ModularSnapshot[]>([])
   const currentRef = useRef<ModularSnapshot>({ sections, layout })
-  const lastRecordedAtRef = useRef(0)
-  const applyingRef = useRef<ModularSnapshot | null>(null)
+  const lastTypingAtRef = useRef<number | null>(null)
   const [counts, setCounts] = useState({ past: 0, future: 0 })
 
   const syncCounts = useCallback(() => {
@@ -44,24 +43,18 @@ export function useModularHistory({ sections, layout, onApply }: Options) {
     const previous = currentRef.current
     if (previous.sections === sections && previous.layout === layout) return
 
-    const applied = applyingRef.current
-    if (applied && applied.sections === sections && applied.layout === layout) {
-      applyingRef.current = null
-      currentRef.current = { sections, layout }
-      return
-    }
-    applyingRef.current = null
-
     const now = Date.now()
     const sameStructure = structureKey(previous.sections, previous.layout) === structureKey(sections, layout)
-    const shouldCoalesce = sameStructure && pastRef.current.length > 0 && now - lastRecordedAtRef.current < COALESCE_WINDOW_MS
+    const shouldCoalesce = sameStructure && lastTypingAtRef.current !== null
+      && now - lastTypingAtRef.current < COALESCE_WINDOW_MS
 
     if (!shouldCoalesce) {
       pastRef.current = [...pastRef.current.slice(-(MAX_HISTORY - 1)), previous]
     }
     futureRef.current = []
     currentRef.current = { sections, layout }
-    lastRecordedAtRef.current = now
+    // 结构变化后的第一笔输入单独成步，撤销打字时保留刚完成的排序。
+    lastTypingAtRef.current = sameStructure ? now : null
     syncCounts()
   }, [sections, layout, syncCounts])
 
@@ -70,9 +63,8 @@ export function useModularHistory({ sections, layout, onApply }: Options) {
     if (!target) return false
     pastRef.current = pastRef.current.slice(0, -1)
     futureRef.current = [...futureRef.current.slice(-(MAX_HISTORY - 1)), currentRef.current]
-    applyingRef.current = target
     currentRef.current = target
-    lastRecordedAtRef.current = 0
+    lastTypingAtRef.current = null
     onApply(target)
     syncCounts()
     return true
@@ -83,9 +75,8 @@ export function useModularHistory({ sections, layout, onApply }: Options) {
     if (!target) return false
     futureRef.current = futureRef.current.slice(0, -1)
     pastRef.current = [...pastRef.current.slice(-(MAX_HISTORY - 1)), currentRef.current]
-    applyingRef.current = target
     currentRef.current = target
-    lastRecordedAtRef.current = 0
+    lastTypingAtRef.current = null
     onApply(target)
     syncCounts()
     return true

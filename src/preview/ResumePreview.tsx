@@ -9,11 +9,18 @@ import { resolveResumeTheme } from '@/templates/theme'
 import { clampSidebarWidth, orderSections } from '@/resume/layout'
 import { findResumeTarget, readResumeTarget, resolveResumeTarget, scrollToResumeTarget, type ResumeFocusRequest, type ResumeTarget } from '@/resume/focus'
 import { compressedTheme, decideOnePageCompression, ONE_PAGE_MIN_SCALE, type PreviewLayoutStatus } from './layout'
-import { collectResumeStyles, createPaginationFrame, PAGE_WIDTH, ResumePaginator } from './pagination/resumePagination'
+import { collectResumeStyles, createPaginationFrame, ResumePaginator } from './pagination/resumePagination'
 import { trackResumePagination } from './pagination/paginationReady'
 import { PAGINATION_DEBOUNCE_MS, PaginationQueue } from './pagination/paginationQueue'
+import { hasSectionContent } from './printableSections'
+import { usePreviewViewport, type PreviewNavigation, type PreviewView } from './usePreviewViewport'
 
 interface Props {
+  previewOnly?: boolean
+  zoom?: number
+  navigationRef?: RefObject<PreviewNavigation>
+  onViewChange?: (view: PreviewView) => void
+  onExitFullScreen?: () => void
   resume: Resume
   rootRef?: RefObject<HTMLDivElement>
   onLayoutStatus?: (status: PreviewLayoutStatus) => void
@@ -23,15 +30,14 @@ interface Props {
   onClearHighlight?: () => void
 }
 
-export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = null, focusRequest, onEditTarget, onClearHighlight }: Props) {
+export function ResumePreview({ resume, previewOnly = false, rootRef, onLayoutStatus, activeTarget = null, focusRequest, onEditTarget, onClearHighlight, zoom, navigationRef, onViewChange, onExitFullScreen }: Props) {
   const { id: resumeId, template: templateId, theme: documentTheme, templateThemeOverrides, sections, layout } = resume
   const theme = useMemo(() => resolveResumeTheme({ template: templateId, theme: documentTheme, templateThemeOverrides }), [templateId, documentTheme, templateThemeOverrides])
   const paginationInput = useMemo(() => ({ resumeId, templateId, sections, layout, theme }), [resumeId, templateId, sections, layout, theme])
   const { Body, sidebar } = getTemplate(templateId)
-  const orderedSections = useMemo(() => orderSections(resume.sections, resume.layout?.order), [resume.sections, resume.layout?.order])
+  const orderedSections = useMemo(() => orderSections(sections.filter(hasSectionContent), layout?.order), [sections, layout?.order])
   const autoOnePage = useResumeStore((state) => state.autoOnePage)
   const sourceRef = useRef<HTMLDivElement>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const paginatorRef = useRef<ResumePaginator | null>(null)
   const printRootRef = useRef<HTMLDivElement | null>(null)
@@ -39,13 +45,15 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
   const [queue] = useState(() => new PaginationQueue())
   const previousJobRef = useRef({ key: '', frameVersion: 0 })
   const compressionRef = useRef({ key: '', value: 1 })
-  const latestRef = useRef({ resume, activeTarget, onEditTarget, onClearHighlight })
-  latestRef.current = { resume, activeTarget, onEditTarget, onClearHighlight }
+  const latestRef = useRef({ resume, activeTarget, onEditTarget, onClearHighlight, onExitFullScreen })
+  latestRef.current = { resume, activeTarget, onEditTarget, onClearHighlight, onExitFullScreen }
   const [frameVersion, setFrameVersion] = useState(0)
   const [layoutVersion, setLayoutVersion] = useState(0)
   const [pending, setPending] = useState(true)
   const [error, setError] = useState('')
-  const [scale, setScale] = useState(1)
+  const { wrapRef, rememberPosition } = usePreviewViewport({ resumeId, frameRef, navigationRef, layoutVersion, zoom, onViewChange })
+  const consumedFocus = useRef(0)
+  const paginating = useRef(true)
   const frameSource = useMemo(createPaginationFrame, [])
 
   // 打印快照挂在应用根节点之外，浏览器菜单打印与导出按钮都使用它。
@@ -55,8 +63,10 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
     const styles = document.createElement('style')
     styles.media = 'print'
     styles.dataset.resumePrintStyles = ''
-    document.body.append(root)
-    document.head.append(styles)
+    if (!previewOnly) {
+      document.body.append(root)
+      document.head.append(styles)
+    }
     printRootRef.current = root
     printStylesRef.current = styles
     if (rootRef) (rootRef as React.MutableRefObject<HTMLDivElement | null>).current = root
@@ -69,22 +79,7 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
       queue.clear()
       void queue.whenIdle().then(() => paginator?.destroy()).catch(() => {})
     }
-  }, [rootRef, queue])
-
-  useLayoutEffect(() => {
-    const wrap = wrapRef.current
-    const container = wrap?.parentElement
-    if (!wrap || !container) return
-    const measure = () => {
-      const style = getComputedStyle(container)
-      const width = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      if (width > 0) setScale(Math.min(1, width / PAGE_WIDTH))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
+  }, [rootRef, queue, previewOnly])
 
   useLayoutEffect(() => {
     const source = sourceRef.current
@@ -93,6 +88,7 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
     const printStyles = printStylesRef.current
     if (!source || !frame || !printRoot || !printStyles || !frameVersion) return
     let canceled = false
+    paginating.current = true
     setPending(true)
     setError('')
     const { resumeId, templateId, theme } = paginationInput
@@ -114,6 +110,7 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
       const styles = collectResumeStyles(document)
       const snapshot = source.cloneNode(true) as HTMLDivElement
       const rawRatio = source.scrollHeight / (source.getBoundingClientRect().width * 297 / 210)
+      rememberPosition()
       const rawPageCount = await paginator.paginate(snapshot, styles)
       if (canceled) return
       const decision = decideOnePageCompression(Math.max(rawRatio, rawPageCount > 1 ? 1.001 : 0), autoOnePage, compressionRef.current.key === key ? compressionRef.current.value : 1)
@@ -141,7 +138,9 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
         }
       }
       compressionRef.current = { key, value: compression }
-      paginator.publish(printRoot, printStyles)
+      paginator.resizeFrame()
+      if (!previewOnly) paginator.publish(printRoot, printStyles)
+      paginating.current = false
       onLayoutStatus?.({ resumeId, pageCount, rawPageCount, result, compressionPercent: Math.round((1 - compression) * 100), original, rendered: { fontSize: rendered.fontSize, lineHeight: rendered.lineHeight, margin: rendered.margin }, pending: false })
       setPending(false)
       setLayoutVersion((version) => version + 1)
@@ -156,16 +155,16 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
       setPending(false)
       throw cause
     })
-    trackResumePagination(printRoot, job, task.flush)
+    if (!previewOnly) trackResumePagination(printRoot, job, task.flush)
     void job.catch(() => {})
     return () => { canceled = true; task.cancel() }
-  }, [paginationInput, autoOnePage, frameVersion, onLayoutStatus, queue])
+  }, [paginationInput, autoOnePage, frameVersion, onLayoutStatus, queue, rememberPosition, previewOnly])
 
   // 分页克隆保留 data-resume-*，通过文档事件委托延续点击与键盘定位。
   useEffect(() => {
     const frame = frameRef.current
     const frameDocument = frame?.contentDocument
-    if (!frameDocument || !frameVersion) return
+    if (previewOnly || !frameDocument || !frameVersion) return
     const edit = (element: Element) => {
       const { resume, onEditTarget } = latestRef.current
       const root = paginatorRef.current?.root
@@ -188,6 +187,7 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
       edit(element)
     }
     const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') latestRef.current.onExitFullScreen?.()
       const element = event.target as Element
       if (event.key === 'Enter' && element.matches('[data-resume-section], [data-resume-item], [data-resume-project]')) {
         event.preventDefault()
@@ -200,7 +200,7 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
       frameDocument.removeEventListener('click', click)
       frameDocument.removeEventListener('keydown', keydown)
     }
-  }, [frameVersion])
+  }, [frameVersion, previewOnly])
 
   useEffect(() => {
     const root = paginatorRef.current?.root
@@ -214,11 +214,18 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
   useEffect(() => {
     const root = paginatorRef.current?.root
     const container = wrapRef.current?.parentElement
-    const target = focusRequest && resolveResumeTarget(latestRef.current.resume, focusRequest.target)
-    if (!root || !container || !target) return
-    const element = findResumeTarget(root, target)
+    if (!root || !container || !focusRequest || consumedFocus.current === focusRequest.sequence) return
+    if (paginating.current) {
+      // 等待本次输入分页，用户自行滚动则放弃排队中的定位。
+      const cancel = () => { consumedFocus.current = focusRequest.sequence }
+      container.addEventListener('scroll', cancel, { once: true })
+      return () => container.removeEventListener('scroll', cancel)
+    }
+    consumedFocus.current = focusRequest.sequence
+    const target = resolveResumeTarget(latestRef.current.resume, focusRequest.target)
+    const element = target && findResumeTarget(root, target)
     if (element) scrollToResumeTarget(container, element)
-  }, [focusRequest, layoutVersion])
+  }, [focusRequest, layoutVersion, wrapRef])
 
   const style = { ...themeStyle(theme), '--sidebar-width': sidebar ? `${clampSidebarWidth(resume.layout?.sidebarWidth ?? sidebar.defaultWidth)}%` : undefined }
   return <>
@@ -226,8 +233,9 @@ export function ResumePreview({ resume, rootRef, onLayoutStatus, activeTarget = 
       <div ref={sourceRef} className={`resume ${resume.template}`} style={style}><Body sections={orderedSections} layout={resume.layout} /></div>
     </div>
     {(pending || error) && <div className="pagination-message" role={error ? 'alert' : 'status'}>{error || '正在计算分页…'}</div>}
-    <div className="resume-page-wrap" ref={wrapRef} style={{ zoom: scale }}>
-      <iframe ref={frameRef} className="resume-pages-frame" title="简历分页预览" srcDoc={frameSource} scrolling="no" onLoad={() => setFrameVersion((version) => version + 1)} />
+    <div className="resume-page-wrap" ref={wrapRef} {...(previewOnly ? { inert: '' } : {})}>
+      {!orderedSections.length && !error && !pending && <div className="preview-empty" data-no-print>填写简历内容后将在这里预览</div>}
+      <iframe ref={frameRef} className="resume-pages-frame" title={previewOnly ? '试用模板预览' : '简历分页预览'} tabIndex={previewOnly ? -1 : undefined} srcDoc={frameSource} scrolling="no" onLoad={() => setFrameVersion((version) => version + 1)} />
     </div>
   </>
 }

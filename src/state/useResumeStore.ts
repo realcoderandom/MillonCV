@@ -34,13 +34,6 @@ export function flushResumeStorage() {
   resumeStorage.flush()
 }
 
-/** 存储失败后重新提交完整状态并立即 flush。 */
-export function retryResumeStorage() {
-  const state = useResumeStore.getState()
-  useResumeStore.setState({ resumes: [...state.resumes] })
-  resumeStorage.flush()
-}
-
 const MAX_SNAPSHOTS = 10
 const SNAPSHOT_INTERVAL = 30_000
 
@@ -183,6 +176,17 @@ export const useResumeStore = create<ResumeState>()(
             resumes: s.resumes.map((r) =>
               r.id === id ? touch({ ...r, sections: next }) : r,
             ),
+          }
+        }),
+
+      // 本地表单历史来自同一份简历，原子恢复已入库的不可变引用，避免重建布局被记录为新编辑。
+      restoreEditorContent: (id, { sections, layout }) =>
+        set((s) => {
+          const resume = s.resumes.find((r) => r.id === id)
+          if (!resume || (resume.sections === sections && resume.layout === layout)) return s
+          return {
+            snapshots: addSnapshot(s.snapshots, resume),
+            resumes: s.resumes.map((r) => r.id === id ? touch({ ...r, sections, layout }) : r),
           }
         }),
 

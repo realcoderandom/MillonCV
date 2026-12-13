@@ -282,6 +282,47 @@ describe('简历恢复机制', () => {
     expect(copy?.layout).not.toBe(updated.layout)
   })
 
+  it('表单历史一次恢复正文和布局的原引用，保留后续主题改动', () => {
+    const state = useResumeStore.getState()
+    const original = state.resumes[0]
+    state.setLayout(original.id, { order: original.sections.map((section) => section.id).reverse() })
+    const target = useResumeStore.getState().resumes[0]
+    state.setSections(original.id, target.sections.slice(0, 2))
+    state.setLayout(original.id, { sidebarWidth: 35 })
+    state.setTheme(original.id, { fontSize: 16 })
+    const before = useResumeStore.getState().resumes[0]
+    vi.advanceTimersByTime(31_000)
+    const listener = vi.fn()
+    const unsubscribe = useResumeStore.subscribe(listener)
+    try {
+      state.restoreEditorContent(original.id, target)
+      expect(listener).toHaveBeenCalledTimes(1)
+      const restored = useResumeStore.getState().resumes[0]
+      expect(restored.sections).toBe(target.sections)
+      expect(restored.layout).toBe(target.layout)
+      expect(restored.theme).toBe(before.theme)
+      expect(useResumeStore.getState().snapshots[original.id][0].resume).toEqual(before)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('没有挂载编辑器时也能重试保留的失败写入', async () => {
+    const { flushActiveEditorDraft } = await import('../editing/editorDraft')
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('存储空间不足') })
+    try {
+      const resume = useResumeStore.getState().resumes[0]
+      useResumeStore.getState().removeResume(resume.id)
+      flushResumeStorage()
+      expect(write).toHaveBeenCalledTimes(1)
+      flushActiveEditorDraft()
+      expect(write).toHaveBeenCalledTimes(2)
+      expect(JSON.parse(localStorage.getItem('resume-maker:store')!).state.resumes).toEqual([])
+    } finally {
+      write.mockRestore()
+    }
+  })
+
   it('恢复模板布局只清除布局配置，保留主题与正文', () => {
     const resume = useResumeStore.getState().resumes[0]
     useResumeStore.getState().setLayout(resume.id, { sidebarWidth: 38 })

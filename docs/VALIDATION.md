@@ -67,7 +67,12 @@ Linux CI 环境请使用 `npx playwright install --with-deps chromium`。Playwri
 2. **核验分页状态机**：检查智能一页开关、超限回退多页、连续快速输入与切换、计算中及异常状态；确保仅发布最新分页结果，分页失败时阻断导出旧快照。
 3. **检查真实 PDF 产物**：在浏览器打印弹窗选择 **A4、100% 缩放、关闭页眉页脚**（需要模板底色时开启背景图形）另存为 PDF。打开文件对照预览逐页核对页数、断行与内容完整性，确认无元素遮挡、漏字、意外空白页或工具栏残留，且正文可检索、链接可点击。
 
-当前自动化 E2E 已覆盖以下核心场景：
+当前自动化 E2E 覆盖以下核心场景。
+
+- [preview-workspace](../tests/e2e/preview-workspace.spec.ts) 和 [editor-location](../tests/e2e/editor-location.spec.ts) 检查平板切换、缩放与全屏、跨页导航、阅读位置、紧凑排版还原，以及开启减少动态效果时的触屏定位与返回焦点。
+- [source-indent](../tests/e2e/source-indent.spec.ts)、[draft-history](../tests/e2e/draft-history.spec.ts) 和 [photo-crop](../tests/e2e/photo-crop.spec.ts) 检查多行缩进与撤销、保存失败时的最新草稿、调序后的连续回放、双入口换图与异步裁切竞态。
+- [document-toolbar](../tests/e2e/document-toolbar.spec.ts) 和 [module-navigation](../tests/e2e/module-navigation.spec.ts) 检查首访新建与导入、取消命名、目录键盘操作和批量折叠。
+- [template-trial](../tests/e2e/template-trial.spec.ts) 和 [print-content](../tests/e2e/print-content.spec.ts) 检查模板试用期间打印快照隔离、取消与应用、空模块略过、短屏弹窗和回到编辑字段。
 - [recovery.spec.ts](../tests/e2e/recovery.spec.ts)：异常数据只读保护与原始 JSON 下载、修复后重试读取、旧技能分组迁移、防抖期间恢复快照、未知模板回退与未来主题覆盖保留、v1 快照迁移及旧模板别名识别。
 - [editing.spec.ts](../tests/e2e/editing.spec.ts)：三模式往返与输入后立即刷新不丢字、多简历草稿隔离、含特殊分隔符标题及照片 / 子项目的 Markdown 备份导出与导入。
 - [modules.spec.ts](../tests/e2e/modules.spec.ts)：删除经历与子项目后继续编辑并局部撤销、连续删除多条依次撤销、表单级统一撤销 / 重做、新建简历空白骨架、已填可选联系方式默认展开、子项目默认折叠与计数、模块标题 `Enter` / 字段 `Tab` / `Ctrl+Enter` 键盘流、顶部置顶添加、复制条目、手柄键盘排序、链接编辑与移除、`+ 至今` 快捷填充、联系方式温和提示、双栏表单切栏、编辑区底栏实时页数，以及自定义标题跨模式同步。

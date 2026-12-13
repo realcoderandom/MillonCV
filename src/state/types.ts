@@ -60,6 +60,7 @@ export interface ResumeActions {
   setUiTheme: (theme: 'dark' | 'light') => void
   setAutoOnePage: (value: boolean) => void
   setSections: (id: string, sections: Section[] | ((previous: Section[]) => Section[])) => void
+  restoreEditorContent: (id: string, snapshot: Pick<Resume, 'sections' | 'layout'>) => void
   setPhoto: (id: string, photo: string | undefined) => void
   commitParsedSections: (id: string, sections: Section[], diagnostics: ParseDiagnostic[], previousSections: Section[]) => void
   undoLastParse: () => void

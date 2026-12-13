@@ -10,13 +10,15 @@ import type { Editor } from '@tiptap/react'
 import { Bold, Italic, Code, List, ListOrdered, IndentIncrease, IndentDecrease, Quote, Link2, Undo2, Redo2, MoreHorizontal, ListTree, type LucideIcon } from 'lucide-react'
 import { Popover } from '@/shared/ui/Popover'
 import type { Resume } from '@/resume/model'
+import { scrollToResumeTarget, type ResumeFocusRequest, type ResumeTarget } from '@/resume/focus'
 import { useResumeStore } from '@/state/useResumeStore'
 import { serializeSections } from '@/resume/markdown/serialize'
-import { inferSectionType, parseMarkdownWithDiagnostics } from '@/resume/markdown/parse'
+import { inferSectionType, parseMarkdownWithDiagnostics, type ParsedHeading } from '@/resume/markdown/parse'
+import { headingLocations, positionOfTarget, targetAtPosition, type HeadingLocation } from '@/resume/markdown/headingLocations'
 import { usePageExitDraftFlush } from '@/state/editing/editorDraft'
 import { SUBPROJECT_PREFIX } from '@/resume/markdown/syntax'
 import { ResumePhotoNode } from './ResumePhotoNode'
-import { parseHeadingMetadata } from '@/resume/markdown/metadata'
+import { parseHeadingMetadata, type HeadingMetadata } from '@/resume/markdown/metadata'
 
 // tiptap-markdown 0.9.0 的 storage.markdown 类型未自动并入 Editor，统一在此断言取值
 function getMarkdown(ed: Editor): string {
@@ -42,6 +44,21 @@ const BlockquoteMdInputRule = Extension.create({
 
 interface Props {
   resume: Resume
+  onTargetChange?: (target: ResumeTarget) => void
+  focusRequest?: ResumeFocusRequest | null
+}
+
+// 初始标题有结构标识。手写或复制的新标题使用本次解析分配的 id，避免改写编辑器及其撤销历史。
+function richHeadingLocations(editor: Editor, resumeId: string, resolved?: ReadonlyMap<number, HeadingMetadata>) {
+  const bindings: ParsedHeading[] = []
+  let index = 0
+  editor.state.doc.forEach((node, offset) => {
+    if (node.type.name !== 'heading') return
+    const metadata = resolved ? resolved.get(index) : parseHeadingMetadata(String(node.attrs.resumeMetadata ?? ''))
+    if (metadata) bindings.push({ offset: offset + 1, metadata })
+    index++
+  })
+  return headingLocations(resumeId, bindings)
 }
 
 // 工具栏命令定义：仅 MD 可无损表达的语法
@@ -173,7 +190,7 @@ function runCmd(editor: Editor, cmd: ToolCmd) {
   }
 }
 
-export function RichEditor({ resume }: Props) {
+export function RichEditor({ resume, onTargetChange, focusRequest }: Props) {
   const commitParsedSections = useResumeStore((s) => s.commitParsedSections)
   const dirtyRef = useRef(false) // 用户正在编辑，阻止外部 sections 变化反向覆盖
   const skipSyncRef = useRef(false) // 跳过本次 sections 变化的反向同步（由自身 parse 触发）
@@ -185,6 +202,14 @@ export function RichEditor({ resume }: Props) {
   // 用 ref 取最新简历，避免防抖 fire 时写错简历（切简历后旧闭包 id 仍指向旧简历）
   const resumeRef = useRef(resume)
   resumeRef.current = resume
+  const positions = useRef<HeadingLocation[]>([])
+  const lastTarget = useRef<ResumeTarget | null>(null)
+  const reportPosition = (ed: Editor) => {
+    if (dirtyRef.current || !onTargetChange) return
+    const target = targetAtPosition(positions.current, ed.state.selection.head)
+    if (target && target !== lastTarget.current) onTargetChange(target)
+    lastTarget.current = target
+  }
 
   const editor = useEditor({
     extensions: [
@@ -207,6 +232,13 @@ export function RichEditor({ resume }: Props) {
         'aria-multiline': 'true',
       },
     },
+    onFocus: ({ editor: ed }) => {
+      lastTarget.current = null
+      reportPosition(ed)
+    },
+    onSelectionUpdate: ({ editor: ed, transaction }) => {
+      if (ed.isFocused && !transaction.docChanged) reportPosition(ed)
+    },
     // 编辑后防抖回写
     onUpdate: ({ editor: ed }) => {
       markdownRef.current = getMarkdown(ed)
@@ -224,9 +256,14 @@ export function RichEditor({ resume }: Props) {
     if (!dirtyRef.current) return
     const cur = resumeRef.current
     skipSyncRef.current = true
-    const result = parseMarkdownWithDiagnostics(markdownRef.current, cur.sections)
+    const resolved = new Map<number, HeadingMetadata>()
+    const result = parseMarkdownWithDiagnostics(markdownRef.current, cur.sections, ({ metadata }, index) => resolved.set(index, metadata))
     commitParsedSections(cur.id, result.sections, result.diagnostics, cur.sections)
     dirtyRef.current = false
+    if (editor && !editor.isDestroyed) {
+      positions.current = richHeadingLocations(editor, cur.id, resolved)
+      reportPosition(editor)
+    }
   }
 
   usePageExitDraftFlush(() => flushRef.current())
@@ -241,8 +278,24 @@ export function RichEditor({ resume }: Props) {
     if (!dirtyRef.current) {
       // emitUpdate=false 避免触发 onUpdate 回写循环
       editor.commands.setContent(serializeSections(resume.sections), { emitUpdate: false })
+      positions.current = richHeadingLocations(editor, resume.id)
     }
-  }, [editor, resume.sections])
+  }, [editor, resume.id, resume.sections])
+
+  useEffect(() => {
+    if (!editor || !focusRequest || focusRequest.target.resumeId !== resume.id) return
+    const frame = requestAnimationFrame(() => {
+      if (editor.isDestroyed || dirtyRef.current) return
+      const position = positionOfTarget(positions.current, focusRequest.target)
+      if (position === null) return
+      editor.commands.setTextSelection(position)
+      editor.view.focus()
+      const heading = editor.view.nodeDOM(position - 1)
+      const scroll = editor.view.dom.closest<HTMLElement>('.rich-editor-scroll')
+      if (heading instanceof HTMLElement && scroll) scrollToResumeTarget(scroll, heading)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [editor, focusRequest, resume.id])
 
   // 切简历/卸载：清理残留防抖并 flush 旧 dirty 到旧简历（闭包 resume 为切走前的值）
   // cleanup 在切简历与卸载时均执行，故无需单独的卸载 effect

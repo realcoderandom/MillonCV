@@ -1,7 +1,8 @@
 import type { Resume } from '@/resume/model'
+import { hasSectionContent } from './printableSections'
 import type { PreviewLayoutStatus } from './layout'
 
-export type PrintIssue = 'layout-pending' | 'layout-failed' | 'missing-name' | 'unsafe-overflow'
+export type PrintIssue = 'layout-pending' | 'layout-failed' | 'missing-name' | 'unsafe-overflow' | 'empty-document' | 'empty-sections'
 
 export interface PrintReadiness {
   candidateName: string
@@ -44,6 +45,8 @@ export function getPrintReadiness(
   if (currentLayout?.error) issues.push('layout-failed')
   else if (!activeLayout) issues.push('layout-pending')
   if (!candidateName) issues.push('missing-name')
+  if (!resume.sections.some(hasSectionContent)) issues.push('empty-document')
+  if (resume.sections.some((section) => section.type !== 'basics' && !hasSectionContent(section))) issues.push('empty-sections')
   if (activeLayout?.result === 'overflow') issues.push('unsafe-overflow')
 
   return {

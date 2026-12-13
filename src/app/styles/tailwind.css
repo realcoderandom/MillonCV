@@ -46,7 +46,8 @@
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 非零时长会让默认的 transition-property: all 延迟 visibility，导致切换面板后无法聚焦。 */
+    transition: none !important;
   }
 }
 
