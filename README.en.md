@@ -45,4 +45,4 @@ Open the URL shown in your terminal (default `http://localhost:5173`).
 
 Run `npm run build` to generate a static site in `dist/`. Preview it locally with `npm run preview` or deploy the directory to a static host.
 
-[Development](docs/DEVELOPMENT.md) · [Testing](docs/VALIDATION.md#commands) · [Contributing](CONTRIBUTING.md) · [Agent guide](AGENTS.md) · [MIT License](LICENSE)
+[Architecture](docs/ARCHITECTURE.md) · [Creating templates](docs/TEMPLATES.md) · [Testing](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [Agent guide](AGENTS.md) · [MIT License](LICENSE)

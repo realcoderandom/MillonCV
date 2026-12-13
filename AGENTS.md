@@ -25,10 +25,10 @@ npm run build    # 执行类型检查并构建生产产物
 
 | 场景 / 任务 | 参考文档 |
 |---|---|
-| 安装、日常使用与常见问题排查 | [README](README.md) |
-| 整体架构、编辑同步与持久化机制 | [开发文档](docs/DEVELOPMENT.md#architecture)、[编辑协议](docs/DEVELOPMENT.md#editing) |
-| 目录分包、路径规范与依赖方向 | [包结构](docs/DEVELOPMENT.md#packages) |
-| 模板机制、主题配色与新增分节 | [模板协议](docs/DEVELOPMENT.md#templates)、[扩展方法](docs/DEVELOPMENT.md#extension) |
-| 实时预览、分页链路与 PDF 导出 | [分页链路](docs/DEVELOPMENT.md#pdf) |
-| 检查流程与验证结果记录 | [验证指南](docs/VALIDATION.md) |
+| 产品介绍、简历模板、导出与本地运行 | [README](README.md) |
+| 数据流、目录分包与依赖方向 | [项目架构](docs/ARCHITECTURE.md)、[包依赖](docs/ARCHITECTURE.md#packages) |
+| 编辑同步、持久化与新增模块 | [草稿与 Markdown](docs/ARCHITECTURE.md#editing)、[本地保存与恢复](docs/ARCHITECTURE.md#state)、[新增模块](docs/ARCHITECTURE.md#extension) |
+| 新增模板、分栏、主题与历史兼容 | [模板开发](docs/TEMPLATES.md)、[主题规则](docs/TEMPLATES.md#theme) |
+| 实时预览、分页与 PDF 导出 | [分页与打印](docs/ARCHITECTURE.md#pdf)、[PDF 验收](docs/TESTING.md#browser) |
+| 检查流程与结果记录 | [测试与验收](docs/TESTING.md)、[记录验收结果](docs/TESTING.md#results) |
 | 编码规范、文档维护与任务记录 | [贡献指南](CONTRIBUTING.md#documentation) |

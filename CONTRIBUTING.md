@@ -1,6 +1,6 @@
 # 贡献与文档维护
 
-安装见 [README](README.md#setup)，实现约定见[开发文档](docs/DEVELOPMENT.md)，检查见[验证指南](docs/VALIDATION.md)。
+[本地运行](README.md#setup) · [项目架构](docs/ARCHITECTURE.md) · [模板开发](docs/TEMPLATES.md) · [测试与验收](docs/TESTING.md)
 
 ## 开发约定
 
@@ -11,8 +11,8 @@
 
 ## 文档随代码维护
 
-- 长期行为、字段、接口、兼容边界和设计理由更新[开发文档](docs/DEVELOPMENT.md)；安装、操作和排障变化同步更新[中文 README](README.md) 与 [English README](README.en.md)；检查流程与标准变化更新[验证指南](docs/VALIDATION.md)。
-- 概念关系或入口改变时，再更新开发文档的概览和 [AGENTS](AGENTS.md) 导航。每项规则只在一个主要位置维护，其他位置用链接；合并前保留独有的有效信息。
+- 长期行为、字段、接口、兼容边界和设计理由写入[项目架构](docs/ARCHITECTURE.md)。模板创建、样式和主题规则写入[模板开发](docs/TEMPLATES.md)。检查流程与标准写入[测试与验收](docs/TESTING.md)。
+- 产品介绍、模板、导出和本地运行方式有变化时，同步更新[中文 README](README.md) 与 [English README](README.en.md)。概念关系或入口改变时，更新架构概览和 [AGENTS](AGENTS.md) 导航。每项规则只在一个主要位置维护，其他位置用链接。合并前保留独有的有效信息。
 - 文档与实现冲突时核对代码。无法确认的设计意图标为“待确认”，继续其他工作。计划、当前实现、历史决策分别注明状态与适用范围；保留的历史记录维持原语境，后续变化另作说明。
 - 验证方法与执行结果分开；只有新结果改变能力判断、发现阻塞或提出复验要求时，才更新长期证据摘要。普通测试不额外建报告，历史通过不代表当前通过。
 
@@ -26,4 +26,4 @@
 
 ## PR 或交付说明
 
-写清改动及原因、相关文档（无需更新时说明原因）、[实际验证与证据](docs/VALIDATION.md#results)、未覆盖项和待确认问题。
+写清改动及原因、相关文档（无需更新时说明原因）、[实际验证与证据](docs/TESTING.md#results)、未覆盖项和待确认问题。

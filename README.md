@@ -45,4 +45,4 @@ npm run dev
 
 运行 `npm run build` 生成静态文件，用 `npm run preview` 在本地预览。部署时，托管 `dist/` 目录即可。
 
-[开发文档](docs/DEVELOPMENT.md) · [测试与验证](docs/VALIDATION.md#commands) · [贡献指南](CONTRIBUTING.md) · [Agent 指南](AGENTS.md) · [MIT License](LICENSE)
+[项目架构](docs/ARCHITECTURE.md) · [模板开发](docs/TEMPLATES.md) · [测试与验收](docs/TESTING.md) · [贡献指南](CONTRIBUTING.md) · [Agent 指南](AGENTS.md) · [MIT License](LICENSE)
