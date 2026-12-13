@@ -20,6 +20,7 @@ import { isResumePhoto, normalizePhotoWidth } from '@/resume/photo'
 import type { ResumeField } from '@/resume/focus'
 import { splitSections } from '@/resume/layout'
 import { accentPalette } from './colors'
+import type { ItemHeaderProps, TemplateComponents } from './types'
 
 export function previewSectionProps(id: string, title: string) {
   return { 'data-resume-section': id, tabIndex: 0, 'aria-label': title, 'aria-describedby': 'resume-preview-edit-help', 'aria-keyshortcuts': 'Enter' }
@@ -128,16 +129,23 @@ export function Summary({ summary }: { summary: string }) {
 }
 
 // 照片独占一列，摘要跨两列；大照片不会侵入正文，无照时不留空列。
-// memo：parse 引用稳定化后，未变 section 引用不变，跳过重渲染（含 renderMarkdown）
-export const Basics = memo(function Basics({ data, sectionId, title }: { data: BasicsData; sectionId: string; title: string }) {
+export function BasicsContent({ data }: { data: BasicsData }) {
+  return <>
+    <div className="resume-basics-main">
+      <IdentityLine data={data} />
+      <ContactLine contact={data.contact} />
+    </div>
+    <ResumePhoto photo={data.photo} />
+    <Summary summary={data.summary} />
+  </>
+}
+
+export const Basics = memo(function Basics({ data, sectionId, title, Content = BasicsContent }: {
+  data: BasicsData; sectionId: string; title: string; Content?: TemplateComponents['Basics']
+}) {
   return (
     <header {...previewSectionProps(sectionId, title)} className={`resume-basics${isResumePhoto(data.photo) ? ' has-photo' : ''}`}>
-      <div className="resume-basics-main">
-        <IdentityLine data={data} />
-        <ContactLine contact={data.contact} />
-      </div>
-      <ResumePhoto photo={data.photo} />
-      <Summary summary={data.summary} />
+      <Content data={data} />
     </header>
   )
 })
@@ -159,9 +167,21 @@ export function Subprojects({ projects }: { projects?: Subproject[] }) {
   ))}</>
 }
 
+export function ItemHeader({ item, separator = ' — ' }: Pick<ItemHeaderProps, 'item'> & { separator?: string }) {
+  return <>
+    <h3 data-resume-field="title">
+      {item.title}
+      {item.subtitle && <span className="item-subtitle" data-resume-field="subtitle">{separator}{item.subtitle}</span>}
+    </h3>
+    <MdInline md={item.rightText} />
+  </>
+}
+
 // 列表型分节（工作/教育/项目）
 // memo：section 引用稳定时跳过重渲染（parse 引用稳定化保证未变 section 引用不变）
-export const ItemsSection = memo(function ItemsSection({ section }: { section: ItemSection }) {
+export const ItemsSection = memo(function ItemsSection({ section, Header = ItemHeader }: {
+  section: ItemSection; Header?: TemplateComponents['ItemHeader']
+}) {
   const { data } = section
   return (
     <section {...previewSectionProps(section.id, section.title)} data-section-type={section.type}>
@@ -169,11 +189,7 @@ export const ItemsSection = memo(function ItemsSection({ section }: { section: I
       {data.items.map((it) => (
         <div className="item" key={it.id} role="group" {...previewItemProps(it)}>
           <div className="item-head">
-            <h3 data-resume-field="title">
-              {it.title}
-              {it.subtitle && <span className="item-subtitle" data-resume-field="subtitle"> — {it.subtitle}</span>}
-            </h3>
-            <MdInline md={it.rightText} />
+            <Header item={it} sectionType={section.type} />
           </div>
           <Md md={it.description} field="description" />
           <Subprojects projects={it.projects} />
@@ -206,10 +222,10 @@ export const CustomSection = memo(function CustomSection({ section }: { section:
 })
 
 // 分节分发
-export const SectionView = memo(function SectionView({ section }: { section: Section }): ReactElement {
+export const SectionView = memo(function SectionView({ section, components }: { section: Section; components?: TemplateComponents }): ReactElement {
   switch (section.type) {
     case 'basics':
-      return <Basics data={section.data} sectionId={section.id} title={section.title} />
+      return <Basics data={section.data} sectionId={section.id} title={section.title} Content={components?.Basics} />
     case 'skills':
       return <SkillsSection section={section} />
     case 'custom':
@@ -217,30 +233,24 @@ export const SectionView = memo(function SectionView({ section }: { section: Sec
     case 'experience':
     case 'education':
     case 'projects':
-      return <ItemsSection section={section} />
+      return <ItemsSection section={section} Header={components?.ItemHeader} />
   }
 })
 
-// 单栏布局默认 Body：sections 顺序渲染，可选外层 wrapper（如 dark 的 accent-soften）
-// 供纯单栏模板直接复用，避免逐字重复 17 行 Body（DRY）
-export function SingleColumnBody({ sections, className }: { sections: Section[]; className?: string }) {
-  const inner = (
-    <>
-      {sections.map((s) => (
-        <SectionView key={s.id} section={s} />
-      ))}
-    </>
-  )
-  return className ? <div className={className}>{inner}</div> : inner
+// 单栏和侧栏共享相同的分节分发与局部组件覆盖。
+export function SingleColumnBody({ sections, className, components }: {
+  sections: Section[]; className?: string; components?: TemplateComponents
+}) {
+  const inner = sections.map((section) => <SectionView key={section.id} section={section} components={components} />)
+  return className ? <div className={className}>{inner}</div> : <>{inner}</>
 }
 
 // 默认主栏开头的基本信息提到通栏页首；显式跨栏与排序继续按原布局显示。
-export function SidebarBody({ sections, layout, sidebarTypes, sideClassName = 'md-side', mainClassName = 'md-main' }: {
+export function SidebarBody({ sections, layout, sidebarTypes, components }: {
   sections: Section[]
   layout?: ResumeLayout
   sidebarTypes: readonly SectionType[]
-  sideClassName?: string
-  mainClassName?: string
+  components?: TemplateComponents
 }) {
   const { main, sidebar } = splitSections(sections, layout, sidebarTypes)
   const firstBody = main.findIndex((section) => section.type !== 'basics')
@@ -248,16 +258,10 @@ export function SidebarBody({ sections, layout, sidebarTypes, sideClassName = 'm
   const header = main.slice(0, headerCount)
   const body = main.slice(headerCount)
   return <>
-    {header.length > 0 && <div className="resume-column-header">
-      {header.map((section) => <SectionView key={section.id} section={section} />)}
-    </div>}
+    {header.length > 0 && <SingleColumnBody className="resume-column-header" sections={header} components={components} />}
     {(sidebar.length > 0 || body.length > 0) && <div className="resume-columns" data-resume-columns={sidebar.length > 0 && body.length > 0 ? 'two' : 'one'}>
-      {sidebar.length > 0 && <div className={`${sideClassName} resume-column-side`}>
-        {sidebar.map((section) => <SectionView key={section.id} section={section} />)}
-      </div>}
-      {body.length > 0 && <div className={`${mainClassName} resume-column-main`}>
-        {body.map((section) => <SectionView key={section.id} section={section} />)}
-      </div>}
+      {sidebar.length > 0 && <SingleColumnBody className="resume-column-side" sections={sidebar} components={components} />}
+      {body.length > 0 && <SingleColumnBody className="resume-column-main" sections={body} components={components} />}
     </div>}
   </>
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_THEME } from '@/resume/model'
-import { getTemplate, LEGACY_TEMPLATES, TEMPLATES } from '../registry'
+import { getTemplate, LEGACY_TEMPLATES, TEMPLATES, type TemplateId, type TemplatePlugin } from '../registry'
 import { createSampleResume } from '@/resume/sample'
 import { serializeResume } from '@/resume/markdown/serialize'
 import { normalizePhotoWidth } from '@/resume/photo'
@@ -12,6 +12,9 @@ import {
   resolveResumeTheme,
   selectResumeTemplate,
 } from '../theme'
+
+const registered: TemplatePlugin<TemplateId>[] = [...TEMPLATES, ...LEGACY_TEMPLATES]
+const independent = registered.filter((template) => template.themeScope === 'template')
 
 describe('兼容旧模板的统一主题协议', () => {
   it('旧主题覆盖键迁入技术精简，新键字段优先且结果不依赖键的顺序', () => {
@@ -66,16 +69,26 @@ describe('兼容旧模板的统一主题协议', () => {
     expect(patchResumeTheme(legacy, { photoWidth: undefined }).theme).toEqual({ ...DEFAULT_THEME })
   })
 
-  it('所有旧模板直接使用文档已保存的主题，不重新套默认值', () => {
+  it('历史共享主题的简历继续使用文档作用域', () => {
+    const shared = registered.filter((template) => template.themeScope !== 'template')
+    expect(shared.map(({ id }) => id)).toEqual(expect.arrayContaining([
+      'classic', 'academic', 'focus', 'minimal', 'professional', 'modern', 'creative', 'tech', 'flat', 'twoColumn', 'dark',
+    ]))
+  })
+
+  it.each(registered)('$id 按声明的作用域读取默认值，切换时保留文档自定义主色', (template) => {
     const resume = createSampleResume()
     resume.theme = { ...DEFAULT_THEME, fontSize: 17, lineHeight: 1.8, h2Size: 23, primaryColor: '#a34b2f' }
-    for (const template of [...TEMPLATES, ...LEGACY_TEMPLATES].filter((item) => item.id !== 'technicalCompact')) {
-      expect(getTemplate(template.id).themeScope ?? 'document').toBe('document')
-      expect(resolveResumeTheme({ ...resume, template: template.id })).toBe(resume.theme)
+    const selected = selectResumeTemplate(resume, template.id)
+    expect(selected.theme).toEqual(resume.theme)
+    if (template.themeScope === 'template') {
+      expect(resolveResumeTheme(selected)).toEqual({ ...DEFAULT_THEME, ...template.defaultTheme })
+    } else {
+      expect(resolveResumeTheme(selected)).toBe(selected.theme)
     }
   })
 
-  it('旧模板互切仍跟随推荐主色，保留用户正文排版和自定义主色', () => {
+  it('旧模板互切仍跟随推荐主色，保留用户正文排版', () => {
     const resume = createSampleResume()
     resume.theme = { ...DEFAULT_THEME, fontSize: 17, lineHeight: 1.8, h2Size: 23 }
     const modern = selectResumeTemplate(resume, 'modern')
@@ -83,11 +96,6 @@ describe('兼容旧模板的统一主题协议', () => {
     const tech = selectResumeTemplate(modern, 'tech')
     expect(tech.theme).toEqual({ ...resume.theme, primaryColor: '#38bdf8' })
     expect(selectResumeTemplate(tech, 'classic').theme).toEqual(tech.theme)
-
-    const custom = { ...resume, theme: { ...resume.theme, primaryColor: '#ff9900' } }
-    for (const template of [...TEMPLATES, ...LEGACY_TEMPLATES].filter((item) => item.id !== 'technicalCompact')) {
-      expect(selectResumeTemplate(custom, template.id).theme).toEqual(custom.theme)
-    }
   })
 
   it('进入技术精简后完整预设生效，退出后精确恢复原主题、正文与侧栏配置', () => {
@@ -105,27 +113,30 @@ describe('兼容旧模板的统一主题协议', () => {
     expect(selectResumeTemplate(technicalCompact, 'tech')).toEqual(resume)
   })
 
-  it('独立覆盖值保留显式设置，即使该值恰好等于模板默认值', () => {
+  it.each(independent)('$id 的排版覆盖在切换模板与重新读取后保留', ({ id }) => {
     const resume = createSampleResume()
-    const technicalCompact = selectResumeTemplate(resume, 'technicalCompact')
-    const changed = patchResumeTheme(technicalCompact, { fontSize: 14, primaryColor: '#2458b8', lineHeight: 1.4 })
-    expect(changed.templateThemeOverrides).toEqual({ technicalCompact: { fontSize: 14, primaryColor: '#2458b8', lineHeight: 1.4 } })
+    const selected = selectResumeTemplate(resume, id)
+    const defaults = resolveResumeTheme(selected)
+    const patch = { fontSize: defaults.fontSize, primaryColor: defaults.primaryColor, lineHeight: defaults.lineHeight + .1 }
+    const changed = patchResumeTheme(selected, patch)
+    expect(changed.templateThemeOverrides).toEqual({ [id]: patch })
     expect(changed.theme).toBe(resume.theme)
-    expect(resolveResumeTheme(selectResumeTemplate(selectResumeTemplate(changed, 'classic'), 'technicalCompact')).lineHeight).toBe(1.4)
+    expect(resolveResumeTheme(selectResumeTemplate(selectResumeTemplate(changed, 'classic'), id))).toEqual({ ...defaults, ...patch })
     expect(resolveResumeTheme(JSON.parse(JSON.stringify(changed)))).toEqual(resolveResumeTheme(changed))
   })
 
-  it('单项恢复默认只删除该项覆盖，整体重置保留其他模板记录', () => {
-    const technicalCompact = selectResumeTemplate(createSampleResume(), 'technicalCompact')
-    technicalCompact.templateThemeOverrides = { future: { fontSize: 16 } }
-    const changed = patchResumeTheme(technicalCompact, { h2Size: 20, primaryColor: '#ff9900' })
+  it.each(independent)('$id 单项恢复继承默认值，整体重置保留其他模板记录', ({ id }) => {
+    const selected = selectResumeTemplate(createSampleResume(), id)
+    const other = { 'other:template': { fontSize: 16 } }
+    selected.templateThemeOverrides = other
+    const changed = patchResumeTheme(selected, { h2Size: 20, primaryColor: '#ff9900' })
     const inherited = patchResumeTheme(changed, { h2Size: undefined })
-    expect(inherited.templateThemeOverrides?.technicalCompact).toEqual({ primaryColor: '#ff9900' })
-    expect(resolveResumeTheme(inherited).h2Size).toBe(17)
+    expect(inherited.templateThemeOverrides?.[id]).toEqual({ primaryColor: '#ff9900' })
+    expect(resolveResumeTheme(inherited).h2Size).toBe(resolveResumeTheme(selected).h2Size)
     const reset = resetResumeTheme(inherited)
-    expect(reset.templateThemeOverrides).toEqual({ future: { fontSize: 16 } })
-    expect(resolveResumeTheme(reset)).toEqual(resolveResumeTheme(technicalCompact))
-    expect(reset.theme).toBe(technicalCompact.theme)
+    expect(reset.templateThemeOverrides).toEqual(other)
+    expect(resolveResumeTheme(reset)).toEqual(resolveResumeTheme(selected))
+    expect(reset.theme).toBe(selected.theme)
   })
 
   it('恢复旧模板默认主题不会删除独立模板覆盖值', () => {
@@ -139,7 +150,7 @@ describe('兼容旧模板的统一主题协议', () => {
   })
 
   it('默认状态遵循当前模板，覆盖被清除后立即恢复默认状态', () => {
-    for (const template of [...TEMPLATES, ...LEGACY_TEMPLATES]) {
+    for (const template of registered) {
       const original = { ...createSampleResume(), template: template.id }
       const defaults = resetResumeTheme(original)
       expect(isResumeThemeDefault(defaults)).toBe(true)
@@ -155,9 +166,9 @@ describe('兼容旧模板的统一主题协议', () => {
     expect(isResumeThemeDefault(original)).toBe(true)
   })
 
-  it('与模板默认数值相同的显式覆盖仍可通过恢复默认清除', () => {
-    const original = selectResumeTemplate(createSampleResume(), 'technicalCompact')
-    const changed = patchResumeTheme(original, { h2Size: resolveResumeTheme(original).h2Size })
+  it.each(independent)('$id 与模板默认数值相同的显式覆盖仍可通过恢复默认清除', ({ id }) => {
+    const original = selectResumeTemplate(createSampleResume(), id)
+    const changed = patchResumeTheme(original, { fontSize: resolveResumeTheme(original).fontSize })
     expect(resolveResumeTheme(changed)).toEqual(resolveResumeTheme(original))
     expect(isResumeThemeDefault(changed)).toBe(false)
     expect(isResumeThemeDefault(resetResumeTheme(changed))).toBe(true)

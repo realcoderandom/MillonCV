@@ -53,7 +53,7 @@
 .resume-menu-footer { margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
 .resume-new { display:flex; align-items:center; justify-content:center; gap:7px; width:100%; min-height:36px; border:1px solid var(--border-strong); border-radius:var(--ui-radius-md); background:transparent; color:var(--fg); font-size:13px; cursor:pointer; }
 .resume-new:hover { background:var(--hover); border-color:var(--border-strong-hover); }
-.workspace { position:relative; display:flex; flex:1; min-height:0; }
+main.workspace { position:relative; display:flex; flex:1; min-height:0; }
 .editor-pane, .preview-pane { display:flex; flex-direction:column; min-height:0; overflow:clip; }
 .editor-pane { min-width:280px; max-width:calc(100% - 285px); background:var(--panel); }
 .preview-pane { container:preview / inline-size; flex:1; min-width:0; background:var(--preview-bg); }

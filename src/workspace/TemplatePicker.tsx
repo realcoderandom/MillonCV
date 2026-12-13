@@ -5,14 +5,14 @@ import { Check, LayoutTemplate, X } from 'lucide-react'
 import { ErrorBoundary } from '@/preview/ErrorBoundary'
 import type { PreviewLayoutStatus } from '@/preview/layout'
 import { ResumePreview } from '@/preview/ResumePreview'
-import type { Resume, Section, TemplateId } from '@/resume/model'
+import type { Resume, Section } from '@/resume/model'
 import { useModalFocus } from '@/shared/hooks/useModalFocus'
 import { Button } from '@/shared/ui/Button'
 import { selectWrapCls } from '@/shared/ui/classes'
 import { flushActiveEditorDraft } from '@/state/editing/editorDraft'
 import { useResumeStore } from '@/state/useResumeStore'
-import { TEMPLATES, getTemplate } from '@/templates/registry'
-import { themeStyle } from '@/templates/rendering'
+import { TEMPLATES, getTemplate, type TemplateId, type TemplatePlugin } from '@/templates/registry'
+import { TemplatePaper } from '@/templates/TemplatePaper'
 import { resolveResumeTheme, selectResumeTemplate } from '@/templates/theme'
 import './template-picker.css'
 
@@ -35,14 +35,11 @@ const THUMBNAIL_SECTIONS: Section[] = [
   { id: 'thumb-skills', type: 'skills', title: '专业技能', data: { content: 'React · TypeScript · Vite · Node.js' } },
 ]
 
-const TemplateThumb = memo(function TemplateThumb({ id, resume }: { id: TemplateId; resume: Resume }) {
-  const { Body } = getTemplate(id)
-  const theme = resolveResumeTheme(selectResumeTemplate(resume, id))
+const TemplateThumb = memo(function TemplateThumb({ template, resume }: { template: TemplatePlugin<TemplateId>; resume: Resume }) {
+  const theme = resolveResumeTheme(selectResumeTemplate(resume, template.id), template)
   return (
     <div aria-hidden="true" {...{ inert: '' }} className="template-sample">
-      <div className={`resume ${id}`} style={themeStyle(theme)}>
-        <Body sections={THUMBNAIL_SECTIONS} />
-      </div>
+      <TemplatePaper template={template} theme={theme} sections={THUMBNAIL_SECTIONS} />
     </div>
   )
 })
@@ -109,9 +106,9 @@ function TemplateDialog({ resume, onClose, triggerRef }: DialogProps) {
         {legacy && <p className="template-legacy" role="status">「{currentLabel}」仍可编辑和导出。更换后将无法从列表重新选择。</p>}
         <div className="template-browser">
           <div className="template-options" role="group" aria-label="可用模板" onKeyDown={navigateTemplates}>
-            {TEMPLATES.map(t => {
+            {TEMPLATES.map((t: TemplatePlugin<TemplateId>) => {
               const active = selection === t.id
-              const kind = getTemplate(t.id).sidebar ? '侧栏' : t.id === 'technicalCompact' ? '紧凑' : '单栏'
+              const kind = t.badge ?? (t.sidebar ? '侧栏' : '单栏')
               return (
                 <button key={t.id} type="button" className="template-card"
                   ref={active ? selectedRef : null}
@@ -125,7 +122,7 @@ function TemplateDialog({ resume, onClose, triggerRef }: DialogProps) {
                     setLayout(null)
                     setSelection(t.id)
                   }}>
-                  <TemplateThumb id={t.id} resume={resume} />
+                  <TemplateThumb template={t} resume={resume} />
                   <span className="template-card-info">
                     <span className="template-card-label">{t.label}<small>{kind}</small></span>
                     <span className="template-card-scene">{t.bestFor}</span>

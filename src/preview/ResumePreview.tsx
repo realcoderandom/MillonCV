@@ -2,11 +2,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Resume } from '@/resume/model'
 import { themeStyle } from '@/templates/rendering'
+import { TemplatePaper } from '@/templates/TemplatePaper'
 import { useResumeStore } from '@/state/useResumeStore'
 import { getTemplate } from '@/templates/registry'
 import { loadDocumentFont } from './fonts'
 import { resolveResumeTheme } from '@/templates/theme'
-import { clampSidebarWidth, orderSections } from '@/resume/layout'
+import { orderSections } from '@/resume/layout'
 import { findResumeTarget, readResumeTarget, resolveResumeTarget, scrollToResumeTarget, type ResumeFocusRequest, type ResumeTarget } from '@/resume/focus'
 import { compressedTheme, decideOnePageCompression, ONE_PAGE_MIN_SCALE, type PreviewLayoutStatus } from './layout'
 import { collectResumeStyles, createPaginationFrame, ResumePaginator } from './pagination/resumePagination'
@@ -32,9 +33,9 @@ interface Props {
 
 export function ResumePreview({ resume, previewOnly = false, rootRef, onLayoutStatus, activeTarget = null, focusRequest, onEditTarget, onClearHighlight, zoom, navigationRef, onViewChange, onExitFullScreen }: Props) {
   const { id: resumeId, template: templateId, theme: documentTheme, templateThemeOverrides, sections, layout } = resume
-  const theme = useMemo(() => resolveResumeTheme({ template: templateId, theme: documentTheme, templateThemeOverrides }), [templateId, documentTheme, templateThemeOverrides])
+  const template = getTemplate(templateId)
+  const theme = useMemo(() => resolveResumeTheme({ template: templateId, theme: documentTheme, templateThemeOverrides }, template), [template, templateId, documentTheme, templateThemeOverrides])
   const paginationInput = useMemo(() => ({ resumeId, templateId, sections, layout, theme }), [resumeId, templateId, sections, layout, theme])
-  const { Body, sidebar } = getTemplate(templateId)
   const orderedSections = useMemo(() => orderSections(sections.filter(hasSectionContent), layout?.order), [sections, layout?.order])
   const autoOnePage = useResumeStore((state) => state.autoOnePage)
   const sourceRef = useRef<HTMLDivElement>(null)
@@ -227,10 +228,9 @@ export function ResumePreview({ resume, previewOnly = false, rootRef, onLayoutSt
     if (element) scrollToResumeTarget(container, element)
   }, [focusRequest, layoutVersion, wrapRef])
 
-  const style = { ...themeStyle(theme), '--sidebar-width': sidebar ? `${clampSidebarWidth(resume.layout?.sidebarWidth ?? sidebar.defaultWidth)}%` : undefined }
   return <>
     <div className="resume-measure" aria-hidden="true" {...{ inert: '' }} data-no-print>
-      <div ref={sourceRef} className={`resume ${resume.template}`} style={style}><Body sections={orderedSections} layout={resume.layout} /></div>
+      <TemplatePaper ref={sourceRef} template={template} theme={theme} sections={orderedSections} layout={layout} />
     </div>
     {(pending || error) && <div className="pagination-message" role={error ? 'alert' : 'status'}>{error || '正在计算分页…'}</div>}
     <div className="resume-page-wrap" ref={wrapRef} {...(previewOnly ? { inert: '' } : {})}>

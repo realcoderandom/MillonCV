@@ -16,7 +16,7 @@ describe('文档风格预设', () => {
       const original = createSampleResume()
       original.template = template.id
       original.theme = { ...original.theme, fontSize: 17, lineHeight: 1.8, margin: 32, h1Size: 36, photoWidth: 104 }
-      original.templateThemeOverrides = { technicalCompact: { fontSize: 16, margin: 28, photoWidth: 104 }, future: { fontSize: 18 } }
+      original.templateThemeOverrides = { technicalCompact: { fontSize: 16, margin: 28, photoWidth: 104 }, 'other:template': { fontSize: 18 } }
       original.layout = { sidebarWidth: 38, order: original.sections.map((section) => section.id) }
       const typography = { ...resolveResumeTheme(original), primaryColor: undefined }
       for (const color of THEME_COLORS) {
@@ -24,7 +24,7 @@ describe('文档风格预设', () => {
         expect({ ...resolveResumeTheme(next), primaryColor: undefined }).toEqual(typography)
         expect(next.sections).toBe(original.sections)
         expect(next.layout).toBe(original.layout)
-        expect(next.templateThemeOverrides?.future).toEqual(original.templateThemeOverrides.future)
+        expect(next.templateThemeOverrides?.['other:template']).toEqual(original.templateThemeOverrides['other:template'])
         expect(original.theme.fontSize).toBe(17)
       }
     }

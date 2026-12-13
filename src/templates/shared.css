@@ -1,5 +1,6 @@
 /* 简历共享原子：固定 A4 设计宽度，预览只缩放，不改变正文换行。 */
 .resume {
+  display: block;
   width: var(--page-w, 794px);
   aspect-ratio: 210 / 297;
   background: #fff;
@@ -51,10 +52,10 @@
 .resume .resume-summary { grid-column: 1 / -1; min-width: 0; margin: 0; border: 0; padding: 0; color: var(--summary-color, #475569); font-style: normal; text-align: left; }
 .resume .resume-summary > div > :first-child { margin-top: 0; }
 .resume .resume-summary > div > :last-child { margin-bottom: 0; }
-.resume header.resume-basics:not(:has(.resume-identity, .contact-item, .resume-summary, .resume-portrait)) { display: none; }
+.resume header.resume-basics:empty { display: none; }
 .resume header.resume-basics h1 { min-width: 0; max-width: 100%; margin: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .resume header.resume-basics + section > h2 { margin-top: min(var(--section-gap, 22px), 16px); }
-.resume header.resume-basics:not(:has(.resume-identity, .contact-item, .resume-summary, .resume-portrait)) + section > h2 { margin-top: 0; }
+.resume header.resume-basics:empty + section > h2 { margin-top: 0; }
 .resume > section:first-child > h2, .resume > .accent-soften > section:first-child > h2 { margin-top: 0; }
 .resume .resume-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; margin-bottom: 7px; }
 .resume .resume-identity-details { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; max-width: 100%; }
@@ -71,31 +72,32 @@
 .resume .contact-link:hover { text-decoration: underline; }
 
 /* 仅无照页首居中；有照的姓名、联系信息统一回到左对齐轴。 */
-.resume:is(.classic, .academic) header:not(.has-photo) :is(.resume-identity, .resume-identity-details, .contact-details, .contact-group) { justify-content: center; }
+.resume header:not(.has-photo) :is(.resume-identity, .resume-identity-details, .contact-details, .contact-group) { justify-content: var(--identity-justify, normal); }
 
 /* 双栏只重排视图，不移动 sections 数据；空栏自然让位，仍支持用户自定义布局。 */
-.resume:is(.modern, .tech, .twoColumn) { display: flex; flex-direction: column; min-height: 297mm; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-header { padding: calc(var(--pad, 40) * .7px) 40px 18px; border-bottom: 1px solid #dde3ea; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-header:not(:has(.resume-identity, .contact-item, .resume-summary, .resume-portrait)) { display: none; }
-.resume:is(.modern, .tech, .twoColumn) .resume-columns { display: grid; grid-template-columns: var(--sidebar-width, var(--default-sidebar-width, 30%)) minmax(0, 1fr); flex: 1; }
-.resume:is(.modern, .tech, .twoColumn) .resume-columns:not([data-resume-columns="two"]) > :only-child { grid-column: 1 / -1; }
+.resume[data-layout="sidebar"] { display: flex; flex-direction: column; min-height: 297mm; }
+.resume[data-layout="sidebar"] .resume-column-header { padding: calc(var(--pad, 40) * .7px) 40px 18px; border-bottom: 1px solid #dde3ea; }
+.resume[data-layout="sidebar"] .resume-column-header:not(:has(header:not(:empty))) { display: none; }
+.resume[data-layout="sidebar"] .resume-columns { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); grid-template-areas: "side main"; flex: 1; }
+.resume[data-sidebar-position="right"] .resume-columns { grid-template-columns: minmax(0, 1fr) var(--sidebar-width); grid-template-areas: "main side"; --sidebar-direction: to left; }
+.resume[data-layout="sidebar"] .resume-columns:not([data-resume-columns="two"]) > :only-child { grid-column: 1 / -1; }
 /* 分页后侧栏可能已结束，主栏仍保留原轨道和栏宽，不能按片段的 :only-child 重新铺满。 */
-.resume:is(.modern, .tech, .twoColumn) .resume-columns[data-resume-columns="two"] { background: linear-gradient(to right, var(--sidebar-background) 0 var(--sidebar-width, var(--default-sidebar-width, 30%)), transparent var(--sidebar-width, var(--default-sidebar-width, 30%))); }
-.resume:is(.modern, .tech, .twoColumn) .resume-columns[data-resume-columns="two"] > .resume-column-side { grid-column: 1; }
-.resume:is(.modern, .tech, .twoColumn) .resume-columns[data-resume-columns="two"] > .resume-column-main { grid-column: 2; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side { min-width: 0; padding: 20px 20px 36px; overflow-wrap: anywhere; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-main { min-width: 0; padding: 20px 32px 40px; overflow-wrap: anywhere; }
-.resume:is(.modern, .tech, .twoColumn) :is(.resume-column-main, .resume-column-side) > section:first-child > h2 { margin-top: 0; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .item-head > :is(h3, h4) { flex-basis: 100%; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .item-head > .item-right { margin-left: 0; text-align: left; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .item-subtitle { display: block; }
+.resume[data-layout="sidebar"] .resume-columns[data-resume-columns="two"] { background: linear-gradient(var(--sidebar-direction, to right), var(--sidebar-background) 0 var(--sidebar-width), transparent var(--sidebar-width)); }
+.resume[data-layout="sidebar"] .resume-columns[data-resume-columns="two"] > .resume-column-side { grid-area: side; }
+.resume[data-layout="sidebar"] .resume-columns[data-resume-columns="two"] > .resume-column-main { grid-area: main; }
+.resume[data-layout="sidebar"] .resume-column-side { min-width: 0; padding: 20px 20px 36px; overflow-wrap: anywhere; }
+.resume[data-layout="sidebar"] .resume-column-main { min-width: 0; padding: 20px 32px 40px; overflow-wrap: anywhere; }
+.resume[data-layout="sidebar"] :is(.resume-column-main, .resume-column-side) > section:first-child > h2 { margin-top: 0; }
+.resume[data-layout="sidebar"] .resume-column-side .item-head > :is(h3, h4) { flex-basis: 100%; }
+.resume[data-layout="sidebar"] .resume-column-side .item-head > .item-right { margin-left: 0; text-align: left; }
+.resume[data-layout="sidebar"] .resume-column-side .item-subtitle { display: block; }
 
 /* 用户将基本信息放回窄侧栏时，照片继续并排并按可用栏宽缩小。 */
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .resume-basics.has-photo { grid-template-columns: minmax(0, 1fr) min(var(--photo-width, 84px), 36%); gap: 8px; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .resume-identity { display: block; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .resume-identity-details { margin-top: 5px; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .contact-group { flex-basis: 100%; }
-.resume:is(.modern, .tech, .twoColumn) .resume-column-side .contact-item { flex-basis: 100%; }
+.resume[data-layout="sidebar"] .resume-column-side .resume-basics.has-photo { grid-template-columns: minmax(0, 1fr) min(var(--photo-width, 84px), 36%); gap: 8px; }
+.resume[data-layout="sidebar"] .resume-column-side .resume-identity { display: block; }
+.resume[data-layout="sidebar"] .resume-column-side .resume-identity-details { margin-top: 5px; }
+.resume[data-layout="sidebar"] .resume-column-side .contact-group { flex-basis: 100%; }
+.resume[data-layout="sidebar"] .resume-column-side .contact-item { flex-basis: 100%; }
 
 /* 深底使用经过对比度校正的同色系文字，不影响用户保存的主色。 */
 .resume .accent-soften { --accent: var(--accent-on-dark); --accent-text: var(--accent-on-dark); }

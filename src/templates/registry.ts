@@ -1,6 +1,5 @@
 // 模板注册表 —— 唯一清单（single source of truth）
-// 每个模板是独立插件：自带 Body 渲染组件 + co-located 样式，在此 import 汇总
-// 新增模板：新建 templates/{id}/{index.tsx,{id}.css} + 此处加一行 import，无需改主流程
+// 新增模板：npm run create:template -- <id> <名称> [--sidebar]，或手动导入并加入 TEMPLATES。
 // 可选模板与历史兼容模板分开登记；TemplateId / TEMPLATE_LABELS 仍覆盖全部已保存的 id
 
 import type { TemplatePlugin } from './types'
@@ -58,8 +57,8 @@ export function normalizeTemplateId(id: string): TemplateId {
   return getTemplate(id).id
 }
 
-// 查表：供 ResumePreview 取 Body 组件用；未知 id 回退首项
+// 选择器调整展示顺序时，历史数据的回退版式不能跟着改变。
 export function getTemplate(id: string): TemplatePlugin<TemplateId> {
   const normalized = resolveTemplateAlias(id)
-  return REGISTERED_TEMPLATES.find((t) => t.id === normalized) ?? TEMPLATES[0]
+  return REGISTERED_TEMPLATES.find((t) => t.id === normalized) ?? classic
 }

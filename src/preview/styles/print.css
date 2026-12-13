@@ -2,7 +2,7 @@
    触发入口：lib/pdf.ts → window.print()，用户在打印对话框选「另存为 PDF」 */
 @media print {
   @page { size: A4; margin: 0; }
-  html, body, #root, .app {
+  html, body, #root, #root > .app {
     height: auto;
     background: #fff;
     overflow: visible;
@@ -11,10 +11,10 @@
   /* 隐藏一切非简历 UI */
   [data-no-print], .preview-status-bar, .skip-to-editor { display:none !important; }
   .resume [data-resume-highlight], .resume [tabindex] { outline:none !important; }
-  .toolbar, .sidebar, .editor-pane, .pane-head, .theme-panel,
-  .preview-toolbar, .resize-handle { display: none !important; }
-  .workspace { display:block; }
-  .workspace > .preview-pane {
+  /* 工作台和打印快照是兄弟节点，模板 id 可以使用 sidebar 等名称。 */
+  #root :is(.toolbar, .sidebar, .editor-pane, .pane-head, .theme-panel, .preview-toolbar, .resize-handle) { display: none !important; }
+  #root .workspace { display:block; }
+  #root .workspace > .preview-pane {
     position:static;
     visibility:visible !important;
     width:auto;

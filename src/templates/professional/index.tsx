@@ -1,7 +1,7 @@
 // 商务模板 —— 顶部主色色带（basics）+ 主体（其余分节）
 import type { Section } from '@/resume/model'
 import { SectionView } from '../rendering'
-import type { TemplatePlugin } from '../types'
+import { defineTemplate } from '../defineTemplate'
 import './professional.css'
 
 function Body({ sections }: { sections: Section[] }) {
@@ -19,11 +19,11 @@ function Body({ sections }: { sections: Section[] }) {
   )
 }
 
-export const professional = {
-  id: 'professional' as const,
+export const professional = defineTemplate({
+  id: 'professional',
   label: '商务',
   bestFor: '管理岗 · 商业与咨询',
   description: '正式色带，建立专业第一印象',
   Body,
   defaultTheme: { primaryColor: '#1a365d' },
-} satisfies TemplatePlugin
+})
